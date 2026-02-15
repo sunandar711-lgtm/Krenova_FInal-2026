@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import Layout from '../../components/Layout';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
 import { Progress } from '../../components/ui/progress';
 import { toast } from 'sonner';
 import axios from 'axios';
@@ -11,7 +12,8 @@ import {
   BookOpen,
   Calendar,
   TrendingUp,
-  Loader2
+  Loader2,
+  Download
 } from 'lucide-react';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL;
@@ -60,6 +62,27 @@ const StudentResultsPage = () => {
       hour: '2-digit',
       minute: '2-digit'
     });
+  };
+
+  const handleDownloadReport = async (sessionId) => {
+    try {
+      const response = await axios.get(`${API_URL}/api/student/report/${sessionId}`, {
+        responseType: 'blob'
+      });
+      
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Laporan_Asesmen.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      
+      toast.success('Laporan berhasil diunduh');
+    } catch (error) {
+      console.error('Error downloading report:', error);
+      toast.error('Gagal mengunduh laporan');
+    }
   };
 
   if (loading) {
