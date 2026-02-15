@@ -614,6 +614,7 @@ async def get_practice_questions(subject_id: str, current_user: dict = Depends(g
         elif score > 0.4:
             difficulty = "medium"
     
+    # Get questions with stimulus included
     questions = await db.questions.find(
         {"subject_id": subject_id, "difficulty": difficulty},
         {"_id": 0, "correct_answer": 0, "explanation": 0}
@@ -626,7 +627,24 @@ async def get_practice_questions(subject_id: str, current_user: dict = Depends(g
         ).to_list(5 - len(questions))
         questions.extend(more)
     
-    return questions
+    # Group questions by stimulus_id for ANBK format
+    stimulus_groups = {}
+    for q in questions:
+        stim_id = q.get("stimulus_id", "no_stimulus")
+        if stim_id not in stimulus_groups:
+            stimulus_groups[stim_id] = {
+                "stimulus_id": stim_id,
+                "stimulus": q.get("stimulus", ""),
+                "stimulus_type": q.get("stimulus_type", "text"),
+                "questions": []
+            }
+        stimulus_groups[stim_id]["questions"].append(q)
+    
+    return {
+        "questions": questions,  # Flat list for backward compatibility
+        "stimulus_groups": list(stimulus_groups.values()),  # Grouped by stimulus for ANBK display
+        "format": "anbk"
+    }
 
 @api_router.post("/practice/submit")
 async def submit_practice(submission: PracticeSubmission, current_user: dict = Depends(get_current_user)):
@@ -704,15 +722,31 @@ async def start_assessment(subject_id: str, current_user: dict = Depends(get_cur
     )
     await db.assessments.insert_one(session.model_dump())
     
+    # Get all questions with stimulus
     questions = await db.questions.find(
         {"subject_id": subject_id},
         {"_id": 0, "correct_answer": 0, "explanation": 0}
     ).to_list(20)
     
+    # Group questions by stimulus_id for ANBK format
+    stimulus_groups = {}
+    for q in questions:
+        stim_id = q.get("stimulus_id", "no_stimulus")
+        if stim_id not in stimulus_groups:
+            stimulus_groups[stim_id] = {
+                "stimulus_id": stim_id,
+                "stimulus": q.get("stimulus", ""),
+                "stimulus_type": q.get("stimulus_type", "text"),
+                "questions": []
+            }
+        stimulus_groups[stim_id]["questions"].append(q)
+    
     return {
         "session_id": session.id,
-        "questions": questions,
-        "time_limit": 60
+        "questions": questions,  # Flat list for backward compatibility
+        "stimulus_groups": list(stimulus_groups.values()),  # Grouped by stimulus for ANBK display
+        "time_limit": 60,
+        "format": "anbk"
     }
 
 @api_router.post("/assessment/submit")
