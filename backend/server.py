@@ -133,24 +133,30 @@ class Question(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     subject_id: str
     topic: str
+    stimulus: Optional[str] = None  # ANBK stimulus text/table/infographic
+    stimulus_id: Optional[str] = None  # Group questions by stimulus
     question_text: str
     options: List[str]
     correct_answer: int
     explanation: str
     difficulty: str = "medium"
-    question_type: str = "literacy"
+    question_type: str = "literacy"  # literacy or numeracy
+    cognitive_level: str = "menemukan_informasi"  # menemukan_informasi, interpretasi, evaluasi
     created_by: str
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 class QuestionCreate(BaseModel):
     subject_id: str
     topic: str
+    stimulus: Optional[str] = None
+    stimulus_id: Optional[str] = None
     question_text: str
     options: List[str]
     correct_answer: int
     explanation: str
     difficulty: str = "medium"
     question_type: str = "literacy"
+    cognitive_level: str = "menemukan_informasi"
 
 class ChatMessage(BaseModel):
     message: str
