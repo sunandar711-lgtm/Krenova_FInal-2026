@@ -236,6 +236,17 @@ const StudentResultsPage = () => {
                              relatedAnalysis.classification === 'Medium' ? 'Sedang' : 'Rendah'}
                           </Badge>
                         )}
+                        
+                        {/* Download Button */}
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          onClick={() => handleDownloadReport(result.id)}
+                          data-testid={`download-report-${result.id}`}
+                        >
+                          <Download className="w-4 h-4 mr-1" />
+                          PDF
+                        </Button>
                       </div>
                     </div>
                     
