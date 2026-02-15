@@ -92,6 +92,18 @@ class LitNumAPITester:
             self.tokens['student'] = response['access_token']
             print(f"   Student token obtained: {response['access_token'][:20]}...")
 
+        # Test parent login
+        success, response = self.run_test(
+            "Parent Login",
+            "POST",
+            "api/auth/login",
+            200,
+            data={"email": "orangtua1@gmail.com", "password": "parent123"}
+        )
+        if success and 'access_token' in response:
+            self.tokens['parent'] = response['access_token']
+            print(f"   Parent token obtained: {response['access_token'][:20]}...")
+
         # Test teacher login
         success, response = self.run_test(
             "Teacher Login",
