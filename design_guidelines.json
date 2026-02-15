@@ -1,0 +1,134 @@
+{
+  "identity": {
+    "name": "Sistem Pembelajaran Penguatan Literasi dan Numerasi Berbasis AI",
+    "short_name": "LitNum AI",
+    "school_name": "SMP Negeri 1 Balikpapan",
+    "school_logo_url": "https://customer-assets.emergentagent.com/job_litnum-ai/artifacts/sggt7hp6_Logo%20SMP%201.jfif",
+    "footer_text": "Design By Sunandar Ero, S.Kom",
+    "persona": "E1 - The Anti-AI Designer",
+    "tone": "Encouraging, Trustworthy, Modern, Disciplined",
+    "target_audience": ["Grade 7 Students (12-13yo)", "Teachers (IPA & Informatika)", "School Admin"]
+  },
+  "typography": {
+    "font_family": {
+      "headings": "Plus Jakarta Sans, sans-serif",
+      "body": "Inter, sans-serif",
+      "mono": "JetBrains Mono, monospace"
+    },
+    "instructions": "Import 'Plus Jakarta Sans' from Google Fonts for headings to give a friendly, modern ed-tech vibe. Use 'Inter' for high readability in long texts and questions.",
+    "scale": {
+      "h1": "text-4xl md:text-5xl font-bold tracking-tight",
+      "h2": "text-3xl md:text-4xl font-semibold tracking-tight",
+      "h3": "text-2xl font-semibold",
+      "body": "text-base leading-relaxed",
+      "small": "text-sm text-muted-foreground"
+    }
+  },
+  "colors": {
+    "theme": "light",
+    "palette": {
+      "primary": {
+        "DEFAULT": "#4F46E5",
+        "foreground": "#FFFFFF",
+        "description": "Indigo 600 - Smart, Digital, Trustworthy. Use for primary actions, active states."
+      },
+      "secondary": {
+        "DEFAULT": "#10B981",
+        "foreground": "#FFFFFF",
+        "description": "Emerald 500 - Growth, Success, Correct Answers. Use for progress bars, success states."
+      },
+      "accent": {
+        "DEFAULT": "#F59E0B",
+        "foreground": "#FFFFFF",
+        "description": "Amber 500 - Gamification, Points, Warnings. Use for badges, alerts."
+      },
+      "background": "#F8FAFC",
+      "surface": "#FFFFFF",
+      "text": {
+        "primary": "#0F172A",
+        "secondary": "#475569",
+        "muted": "#94A3B8"
+      },
+      "border": "#E2E8F0",
+      "destructive": "#EF4444"
+    },
+    "gradients": {
+      "hero": "bg-gradient-to-br from-indigo-50 to-white",
+      "card_hover": "hover:bg-gradient-to-br hover:from-white hover:to-indigo-50/50"
+    },
+    "forbidden": ["#7351B7", "#1B93A4"]
+  },
+  "layout": {
+    "spacing": "Generous. Use p-6 or p-8 for cards. Gap-6 for grids.",
+    "container": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8",
+    "radius": "rounded-xl",
+    "grids": {
+      "dashboard": "grid grid-cols-1 md:grid-cols-12 gap-6",
+      "bento_hero": "col-span-12 md:col-span-8 lg:col-span-9",
+      "bento_sidebar": "col-span-12 md:col-span-4 lg:col-span-3"
+    }
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm hover:shadow-md transition-all duration-200 rounded-full px-6",
+      "secondary": "bg-white text-primary border border-input hover:bg-accent hover:text-accent-foreground shadow-sm transition-all duration-200 rounded-full px-6",
+      "ghost": "hover:bg-accent hover:text-accent-foreground rounded-full"
+    },
+    "cards": {
+      "base": "bg-card text-card-foreground rounded-xl border shadow-sm hover:shadow-md transition-all duration-200",
+      "interactive": "cursor-pointer hover:-translate-y-1 hover:shadow-lg transition-all duration-300"
+    },
+    "inputs": {
+      "base": "rounded-lg border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+    }
+  },
+  "visual_enhancers": {
+    "glassmorphism": "bg-white/70 backdrop-blur-lg border-white/20 shadow-sm",
+    "shadows": "shadow-[0_2px_8px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)]",
+    "textures": "Use subtle noise texture on dashboard backgrounds to reduce digital sterility.",
+    "illustrations": "Use 3D abstract shapes or clean vector illustrations for empty states."
+  },
+  "motion": {
+    "library": "framer-motion (Recommended to install) or tailwindcss-animate",
+    "transitions": "transition-all duration-300 ease-out",
+    "hover": "hover:scale-[1.02] active:scale-[0.98]",
+    "page_load": "animate-in fade-in slide-in-from-bottom-4 duration-500"
+  },
+  "images": {
+    "logo": {
+      "url": "https://customer-assets.emergentagent.com/job_litnum-ai/artifacts/sggt7hp6_Logo%20SMP%201.jfif",
+      "alt": "Logo SMP Negeri 1 Balikpapan"
+    },
+    "login_hero": {
+      "url": "https://images.unsplash.com/photo-1719159381916-062fa9f435a6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Njl8MHwxfHNlYXJjaHwxfHxqdW5pb3IlMjBoaWdoJTIwc3R1ZGVudHMlMjBsZWFybmluZyUyMGNsYXNzcm9vbXxlbnwwfHx8fDE3NzExMjk5NDl8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Students learning in a smart classroom"
+    },
+    "teacher_dashboard": {
+      "url": "https://images.unsplash.com/photo-1543282949-ffbf6a0f263c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2MzR8MHwxfHNlYXJjaHwyfHx0ZWFjaGVyJTIwaGVscGluZyUyMHN0dWRlbnQlMjB3aXRoJTIwdGFibGV0fGVufDB8fHx8MTc3MTEyOTk2OHww&ixlib=rb-4.1.0&q=85",
+      "alt": "Teacher helping student"
+    }
+  },
+  "accessibility": {
+    "contrast": "Ensure text meets WCAG AA (4.5:1). Use Slate-800 for body text, not Slate-500.",
+    "focus": "Visible focus rings on all interactive elements.",
+    "labels": "All inputs must have visible labels or aria-labels."
+  },
+  "universal_guidelines": [
+    "Do not use generic centered layouts. Use asymmetric grids.",
+    "Use 'sonner' for toasts.",
+    "Use 'lucide-react' for icons.",
+    "Use 'recharts' for data visualization.",
+    "All interactive elements MUST have 'data-testid'.",
+    "Do not use 'transparent' background for dropdowns/headers with content underneath.",
+    "Mobile-first responsive design is mandatory."
+  ],
+  "instructions_to_main_agent": {
+    "step_1": "Install 'framer-motion' and 'clsx' 'tailwind-merge' if not present.",
+    "step_2": "Set up the color palette in tailwind.config.js.",
+    "step_3": "Create the Layout wrapper with the fixed Footer and Header (with School Logo).",
+    "step_4": "Build the Login page with role selection.",
+    "step_5": "Build the Student Dashboard with 'Bento' grid layout.",
+    "step_6": "Implement the AI Chatbot interface with a clean, chat-bubble UI.",
+    "step_7": "Build the Teacher Dashboard with Recharts for analytics."
+  }
+}
