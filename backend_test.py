@@ -219,6 +219,159 @@ class LitNumAPITester:
             user_type='student'
         )
 
+    def test_gamification_features(self):
+        """Test gamification features"""
+        if 'student' not in self.tokens:
+            print("\n❌ Skipping gamification tests - no student token")
+            return
+
+        print("\n=== GAMIFICATION FEATURES TESTS ===")
+        
+        # Test gamification stats
+        success, response = self.run_test(
+            "Get Gamification Stats",
+            "GET",
+            "api/gamification/stats",
+            200,
+            user_type='student'
+        )
+        if success:
+            print(f"   Student XP: {response.get('xp', 0)}, Level: {response.get('level', 1)}, Rank: {response.get('rank', 'N/A')}")
+
+        # Test student badges
+        success, response = self.run_test(
+            "Get Student Badges",
+            "GET",
+            "api/gamification/badges",
+            200,
+            user_type='student'
+        )
+        if success:
+            print(f"   Student has {len(response)} badges")
+
+        # Test all available badges
+        success, response = self.run_test(
+            "Get All Available Badges",
+            "GET",
+            "api/gamification/all-badges",
+            200,
+            user_type='student'
+        )
+        if success:
+            print(f"   Total available badges: {len(response)}")
+
+        # Test leaderboard
+        success, response = self.run_test(
+            "Get Leaderboard",
+            "GET",
+            "api/gamification/leaderboard?limit=20",
+            200,
+            user_type='student'
+        )
+        if success:
+            print(f"   Leaderboard has {len(response)} students")
+            if response:
+                print(f"   Top student: {response[0].get('name', 'N/A')} with {response[0].get('xp', 0)} XP")
+
+    def test_parent_portal(self):
+        """Test parent portal features"""
+        if 'parent' not in self.tokens:
+            print("\n❌ Skipping parent tests - no parent token")
+            return
+
+        print("\n=== PARENT PORTAL TESTS ===")
+        
+        # Test child progress
+        success, response = self.run_test(
+            "Get Child Progress",
+            "GET",
+            "api/parent/child-progress",
+            200,
+            user_type='parent'
+        )
+        if success:
+            child_name = response.get('child', {}).get('name', 'N/A')
+            assessments_count = len(response.get('assessments', []))
+            badges_count = len(response.get('badges', []))
+            print(f"   Child: {child_name}")
+            print(f"   Assessments: {assessments_count}")
+            print(f"   Badges: {badges_count}")
+
+    def test_questions_count(self, subjects):
+        """Test question count for IPA and Informatika"""
+        print("\n=== QUESTIONS COUNT TESTS ===")
+        
+        total_questions = 0
+        for subject in subjects:
+            success, response = self.run_test(
+                f"Get Questions for {subject['name']}",
+                "GET",
+                f"api/questions/{subject['id']}",
+                200
+            )
+            if success:
+                count = len(response)
+                total_questions += count
+                print(f"   {subject['name']}: {count} questions")
+        
+        print(f"   Total questions: {total_questions}")
+        if total_questions >= 30:
+            print("   ✅ Question bank has sufficient questions (30+)")
+        else:
+            print(f"   ❌ Question bank has insufficient questions ({total_questions}/30)")
+
+    def test_chatbot_restrictions(self, subjects):
+        """Test AI chatbot learning-only restrictions"""
+        if 'student' not in self.tokens:
+            print("\n❌ Skipping chatbot restriction tests - no student token")
+            return
+
+        print("\n=== CHATBOT RESTRICTION TESTS ===")
+        
+        if not subjects:
+            print("❌ No subjects available for testing")
+            return
+
+        subject_id = subjects[0]['id']
+        
+        # Test learning question (should work)
+        print("   Testing learning question...")
+        success, response = self.run_test(
+            "AI Chatbot - Learning Question",
+            "POST",
+            "api/chat",
+            200,
+            data={
+                "message": "Jelaskan tentang fotosintesis pada tumbuhan",
+                "subject_id": subject_id
+            },
+            user_type='student'
+        )
+        if success:
+            ai_response = response.get('response', '')
+            print(f"   Learning response: {ai_response[:100]}...")
+        
+        # Test non-learning question (should be restricted)
+        print("   Testing non-learning question...")
+        success, response = self.run_test(
+            "AI Chatbot - Non-Learning Question",
+            "POST",
+            "api/chat",
+            200,
+            data={
+                "message": "Siapa artis favorit kamu?",
+                "subject_id": subject_id
+            },
+            user_type='student'
+        )
+        if success:
+            ai_response = response.get('response', '')
+            print(f"   Non-learning response: {ai_response[:100]}...")
+            if "Pak Nandar" in ai_response and "pembelajaran" in ai_response.lower():
+                print("   ✅ Chatbot correctly restricted non-learning question")
+            else:
+                print("   ❌ Chatbot did not restrict non-learning question properly")
+
     def test_teacher_features(self, subjects):
         """Test teacher-specific features"""
         if 'teacher' not in self.tokens:
