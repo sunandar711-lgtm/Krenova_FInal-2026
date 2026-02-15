@@ -1,5 +1,6 @@
 from fastapi import FastAPI, APIRouter, HTTPException, Depends, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.responses import StreamingResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -13,6 +14,13 @@ from datetime import datetime, timezone, timedelta
 import jwt
 import bcrypt
 from emergentintegrations.llm.chat import LlmChat, UserMessage
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import inch, cm
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
+from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+import io
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -45,16 +53,33 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+# ===================== BADGE DEFINITIONS =====================
+BADGES = {
+    "first_chat": {"name": "Penanya Pemula", "description": "Bertanya pertama kali ke AI", "xp": 10, "icon": "💬"},
+    "chat_master": {"name": "Master Bertanya", "description": "Bertanya 10 kali ke AI", "xp": 50, "icon": "🎯"},
+    "first_practice": {"name": "Latihan Pertama", "description": "Menyelesaikan latihan pertama", "xp": 15, "icon": "📝"},
+    "practice_warrior": {"name": "Pejuang Latihan", "description": "Menyelesaikan 10 latihan", "xp": 75, "icon": "⚔️"},
+    "perfect_score": {"name": "Nilai Sempurna", "description": "Mendapat nilai 100 di latihan", "xp": 100, "icon": "🌟"},
+    "assessment_complete": {"name": "Penyelesai Asesmen", "description": "Menyelesaikan asesmen pertama", "xp": 50, "icon": "🏆"},
+    "high_achiever": {"name": "Berprestasi Tinggi", "description": "Mendapat klasifikasi Tinggi", "xp": 150, "icon": "👑"},
+    "literacy_expert": {"name": "Ahli Literasi", "description": "Skor literasi di atas 80%", "xp": 100, "icon": "📚"},
+    "numeracy_expert": {"name": "Ahli Numerasi", "description": "Skor numerasi di atas 80%", "xp": 100, "icon": "🔢"},
+    "consistent_learner": {"name": "Pembelajar Konsisten", "description": "Belajar 5 hari berturut-turut", "xp": 200, "icon": "🔥"},
+    "subject_master_ipa": {"name": "Master IPA", "description": "Menguasai semua topik IPA", "xp": 300, "icon": "🔬"},
+    "subject_master_inf": {"name": "Master Informatika", "description": "Menguasai semua topik Informatika", "xp": 300, "icon": "💻"},
+}
+
 # ===================== MODELS =====================
 
 class UserBase(BaseModel):
     email: EmailStr
     name: str
-    role: str = Field(..., pattern="^(student|teacher|admin)$")
+    role: str = Field(..., pattern="^(student|teacher|admin|parent)$")
 
 class UserCreate(UserBase):
     password: str
-    subject: Optional[str] = None  # For teachers: IPA or Informatika
+    subject: Optional[str] = None
+    child_id: Optional[str] = None  # For parents
 
 class UserLogin(BaseModel):
     email: EmailStr
@@ -67,6 +92,9 @@ class UserResponse(BaseModel):
     name: str
     role: str
     subject: Optional[str] = None
+    child_id: Optional[str] = None
+    xp: int = 0
+    level: int = 1
     created_at: str
 
 class TokenResponse(BaseModel):
@@ -89,7 +117,7 @@ class LearningMaterial(BaseModel):
     title: str
     content: str
     topic: str
-    material_type: str = "literacy"  # literacy or numeracy
+    material_type: str = "literacy"
     created_by: str
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
@@ -110,7 +138,7 @@ class Question(BaseModel):
     correct_answer: int
     explanation: str
     difficulty: str = "medium"
-    question_type: str = "literacy"  # literacy or numeracy
+    question_type: str = "literacy"
     created_by: str
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
@@ -179,15 +207,16 @@ class IntegrityLog(BaseModel):
     violation_type: str
     timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
-class StudentAnalysis(BaseModel):
-    student_id: str
-    student_name: str
-    subject_id: str
-    classification: str  # Low, Medium, High
-    literacy_score: float
-    numeracy_score: float
-    recommendation: str  # Remedial, Reinforcement, Enrichment
-    details: str
+class Badge(BaseModel):
+    badge_id: str
+    name: str
+    description: str
+    icon: str
+    xp: int
+    earned_at: str
+
+class ParentLinkRequest(BaseModel):
+    child_email: str
 
 # ===================== HELPER FUNCTIONS =====================
 
@@ -204,6 +233,40 @@ def create_token(user_id: str, role: str) -> str:
         "exp": datetime.now(timezone.utc) + timedelta(hours=JWT_EXPIRATION_HOURS)
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+def calculate_level(xp: int) -> int:
+    """Calculate level based on XP (100 XP per level)"""
+    return max(1, (xp // 100) + 1)
+
+async def award_badge(student_id: str, badge_id: str):
+    """Award a badge to student if not already earned"""
+    if badge_id not in BADGES:
+        return None
+    
+    existing = await db.badges.find_one({"student_id": student_id, "badge_id": badge_id})
+    if existing:
+        return None
+    
+    badge_info = BADGES[badge_id]
+    badge = {
+        "id": str(uuid.uuid4()),
+        "student_id": student_id,
+        "badge_id": badge_id,
+        "name": badge_info["name"],
+        "description": badge_info["description"],
+        "icon": badge_info["icon"],
+        "xp": badge_info["xp"],
+        "earned_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.badges.insert_one(badge)
+    
+    # Add XP to user
+    await db.users.update_one(
+        {"id": student_id},
+        {"$inc": {"xp": badge_info["xp"]}}
+    )
+    
+    return badge
 
 async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
     try:
@@ -237,7 +300,10 @@ async def register(user_data: UserCreate):
         "name": user_data.name,
         "role": user_data.role,
         "subject": user_data.subject,
+        "child_id": user_data.child_id,
         "password": hash_password(user_data.password),
+        "xp": 0,
+        "level": 1,
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.users.insert_one(user_doc)
@@ -249,6 +315,9 @@ async def register(user_data: UserCreate):
         name=user_data.name,
         role=user_data.role,
         subject=user_data.subject,
+        child_id=user_data.child_id,
+        xp=0,
+        level=1,
         created_at=user_doc["created_at"]
     )
     return TokenResponse(access_token=token, user=user_response)
@@ -266,6 +335,9 @@ async def login(credentials: UserLogin):
         name=user["name"],
         role=user["role"],
         subject=user.get("subject"),
+        child_id=user.get("child_id"),
+        xp=user.get("xp", 0),
+        level=calculate_level(user.get("xp", 0)),
         created_at=user["created_at"]
     )
     return TokenResponse(access_token=token, user=user_response)
@@ -278,6 +350,9 @@ async def get_me(current_user: dict = Depends(get_current_user)):
         name=current_user["name"],
         role=current_user["role"],
         subject=current_user.get("subject"),
+        child_id=current_user.get("child_id"),
+        xp=current_user.get("xp", 0),
+        level=calculate_level(current_user.get("xp", 0)),
         created_at=current_user["created_at"]
     )
 
@@ -288,7 +363,17 @@ async def get_all_users(current_user: dict = Depends(get_current_user)):
     if current_user["role"] != "admin":
         raise HTTPException(status_code=403, detail="Akses ditolak")
     users = await db.users.find({}, {"_id": 0, "password": 0}).to_list(1000)
-    return [UserResponse(**u) for u in users]
+    return [UserResponse(
+        id=u["id"],
+        email=u["email"],
+        name=u["name"],
+        role=u["role"],
+        subject=u.get("subject"),
+        child_id=u.get("child_id"),
+        xp=u.get("xp", 0),
+        level=calculate_level(u.get("xp", 0)),
+        created_at=u["created_at"]
+    ) for u in users]
 
 @api_router.delete("/admin/users/{user_id}")
 async def delete_user(user_id: str, current_user: dict = Depends(get_current_user)):
@@ -391,20 +476,33 @@ async def chat_with_ai(message: ChatMessage, current_user: dict = Depends(get_cu
     
     session_id = f"{current_user['id']}_{message.subject_id}"
     
+    # Updated system message with learning-only restriction
     system_message = f"""Kamu adalah asisten pembelajaran AI yang ramah untuk siswa SMP kelas 7 di SMP Negeri 1 Balikpapan.
+Nama kamu adalah "Asisten LitNum AI" yang ditugaskan oleh Pak Nandar.
+
 Mata pelajaran: {subject_name}
 Topik: {message.topic or 'Umum'}
 
 Materi referensi:
 {context}
 
-Panduan:
-1. Gunakan bahasa Indonesia yang sederhana dan mudah dipahami
-2. Berikan penjelasan dengan contoh konkret
-3. Jika siswa bertanya, jawab dengan sabar dan detail
-4. Berikan latihan singkat jika diperlukan
-5. Motivasi siswa untuk terus belajar
-6. Fokus pada literasi (pemahaman teks, diagram, logika) dan numerasi (perhitungan, data, grafik)"""
+ATURAN PENTING:
+1. Kamu HANYA boleh menjawab pertanyaan yang berkaitan dengan PEMBELAJARAN, khususnya:
+   - Mata pelajaran IPA SMP (ekosistem, sistem organ, klasifikasi makhluk hidup, pengukuran, suhu, kalor, dll)
+   - Mata pelajaran Informatika (computational thinking, algoritma, data analysis, sistem digital, digital citizenship)
+   - Literasi (pemahaman teks, diagram, logika)
+   - Numerasi (perhitungan, data, grafik)
+
+2. Jika siswa bertanya tentang hal yang TIDAK BERKAITAN dengan pembelajaran (seperti gosip, game, hiburan, hal pribadi, dll), 
+   WAJIB balas dengan: "Maaf, Saya hanya ditugaskan Pak Nandar untuk menjawab pertanyaan terkait dengan Pembelajaran. Silahkan tanyakan ulang sesuai Pembelajaran yah 😊"
+
+3. Panduan menjawab pertanyaan pembelajaran:
+   - Gunakan bahasa Indonesia yang sederhana dan mudah dipahami
+   - Berikan penjelasan dengan contoh konkret
+   - Jawab dengan sabar dan detail
+   - Berikan latihan singkat jika diperlukan
+   - Motivasi siswa untuk terus belajar
+   - Fokus pada literasi dan numerasi"""
 
     try:
         chat = LlmChat(
@@ -425,6 +523,18 @@ Panduan:
             },
             upsert=True
         )
+        
+        # Award badges
+        progress = await db.pre_assessment.find_one(
+            {"student_id": current_user["id"], "subject_id": message.subject_id},
+            {"_id": 0}
+        )
+        
+        if progress:
+            if progress.get("chat_interactions", 0) == 1:
+                await award_badge(current_user["id"], "first_chat")
+            elif progress.get("chat_interactions", 0) >= 10:
+                await award_badge(current_user["id"], "chat_master")
         
         # Save chat history
         await db.chat_history.insert_one({
@@ -485,7 +595,6 @@ async def get_pre_assessment_progress(subject_id: str, current_user: dict = Depe
 
 @api_router.get("/practice/questions/{subject_id}")
 async def get_practice_questions(subject_id: str, current_user: dict = Depends(get_current_user)):
-    # Get adaptive questions based on student progress
     progress = await db.pre_assessment.find_one(
         {"student_id": current_user["id"], "subject_id": subject_id},
         {"_id": 0}
@@ -505,7 +614,6 @@ async def get_practice_questions(subject_id: str, current_user: dict = Depends(g
     ).to_list(5)
     
     if len(questions) < 5:
-        # Get more questions if not enough
         more = await db.questions.find(
             {"subject_id": subject_id},
             {"_id": 0, "correct_answer": 0, "explanation": 0}
@@ -535,10 +643,35 @@ async def submit_practice(submission: PracticeSubmission, current_user: dict = D
         upsert=True
     )
     
+    # Award badges
+    progress = await db.pre_assessment.find_one(
+        {"student_id": current_user["id"], "subject_id": question["subject_id"]},
+        {"_id": 0}
+    )
+    
+    if progress:
+        if progress.get("practice_completed", 0) == 1:
+            await award_badge(current_user["id"], "first_practice")
+        elif progress.get("practice_completed", 0) >= 10:
+            await award_badge(current_user["id"], "practice_warrior")
+        
+        if is_correct and progress.get("practice_correct", 0) == progress.get("practice_completed", 0):
+            # Perfect streak
+            if progress.get("practice_completed", 0) >= 5:
+                await award_badge(current_user["id"], "perfect_score")
+    
+    # Add XP for practice
+    xp_gained = 10 if is_correct else 2
+    await db.users.update_one(
+        {"id": current_user["id"]},
+        {"$inc": {"xp": xp_gained}}
+    )
+    
     return {
         "correct": is_correct,
         "correct_answer": question["correct_answer"],
-        "explanation": question["explanation"]
+        "explanation": question["explanation"],
+        "xp_gained": xp_gained
     }
 
 # ===================== ASSESSMENT ROUTES =====================
@@ -548,7 +681,6 @@ async def start_assessment(subject_id: str, current_user: dict = Depends(get_cur
     if current_user["role"] != "student":
         raise HTTPException(status_code=403, detail="Hanya siswa yang dapat mengakses asesmen")
     
-    # Check eligibility
     progress = await db.pre_assessment.find_one(
         {"student_id": current_user["id"], "subject_id": subject_id},
         {"_id": 0}
@@ -560,14 +692,12 @@ async def start_assessment(subject_id: str, current_user: dict = Depends(get_cur
             detail="Anda belum memenuhi syarat untuk asesmen. Selesaikan pra-asesmen terlebih dahulu."
         )
     
-    # Create assessment session
     session = AssessmentSession(
         student_id=current_user["id"],
         subject_id=subject_id
     )
     await db.assessments.insert_one(session.model_dump())
     
-    # Get assessment questions
     questions = await db.questions.find(
         {"subject_id": subject_id},
         {"_id": 0, "correct_answer": 0, "explanation": 0}
@@ -576,7 +706,7 @@ async def start_assessment(subject_id: str, current_user: dict = Depends(get_cur
     return {
         "session_id": session.id,
         "questions": questions,
-        "time_limit": 60  # minutes
+        "time_limit": 60
     }
 
 @api_router.post("/assessment/submit")
@@ -592,7 +722,6 @@ async def submit_assessment(
     if session["status"] == "completed":
         raise HTTPException(status_code=400, detail="Asesmen sudah selesai")
     
-    # Calculate score
     correct = 0
     literacy_correct = 0
     literacy_total = 0
@@ -620,7 +749,6 @@ async def submit_assessment(
     literacy_score = (literacy_correct / max(literacy_total, 1)) * 100
     numeracy_score = (numeracy_correct / max(numeracy_total, 1)) * 100
     
-    # Update session
     await db.assessments.update_one(
         {"id": session_id},
         {
@@ -635,11 +763,9 @@ async def submit_assessment(
         }
     )
     
-    # Generate classification and recommendation
     classification = "Low" if score < 50 else "Medium" if score < 75 else "High"
     recommendation = "Remedial" if score < 50 else "Reinforcement" if score < 75 else "Enrichment"
     
-    # Save analysis
     analysis = {
         "id": str(uuid.uuid4()),
         "student_id": current_user["id"],
@@ -656,6 +782,25 @@ async def submit_assessment(
     }
     await db.student_analysis.insert_one(analysis)
     
+    # Award badges
+    await award_badge(current_user["id"], "assessment_complete")
+    
+    if classification == "High":
+        await award_badge(current_user["id"], "high_achiever")
+    
+    if literacy_score >= 80:
+        await award_badge(current_user["id"], "literacy_expert")
+    
+    if numeracy_score >= 80:
+        await award_badge(current_user["id"], "numeracy_expert")
+    
+    # Add XP based on score
+    xp_gained = int(score * 2)  # Up to 200 XP for perfect score
+    await db.users.update_one(
+        {"id": current_user["id"]},
+        {"$inc": {"xp": xp_gained}}
+    )
+    
     return {
         "score": score,
         "literacy_score": literacy_score,
@@ -663,7 +808,8 @@ async def submit_assessment(
         "classification": classification,
         "recommendation": recommendation,
         "correct": correct,
-        "total": total
+        "total": total,
+        "xp_gained": xp_gained
     }
 
 @api_router.post("/assessment/tab-violation")
@@ -672,13 +818,11 @@ async def log_tab_violation(violation: TabViolation, current_user: dict = Depend
     if not session or session["student_id"] != current_user["id"]:
         raise HTTPException(status_code=404, detail="Sesi tidak ditemukan")
     
-    # Increment violation count
     await db.assessments.update_one(
         {"id": violation.session_id},
         {"$inc": {"tab_violations": 1}}
     )
     
-    # Log integrity issue
     log = IntegrityLog(
         student_id=current_user["id"],
         student_name=current_user["name"],
@@ -691,7 +835,71 @@ async def log_tab_violation(violation: TabViolation, current_user: dict = Depend
     
     return {"message": "Pelanggaran tercatat", "reset_required": True}
 
-# ===================== STUDENT RESULTS =====================
+# ===================== GAMIFICATION ROUTES =====================
+
+@api_router.get("/gamification/badges")
+async def get_student_badges(current_user: dict = Depends(get_current_user)):
+    badges = await db.badges.find(
+        {"student_id": current_user["id"]},
+        {"_id": 0}
+    ).sort("earned_at", -1).to_list(100)
+    return badges
+
+@api_router.get("/gamification/all-badges")
+async def get_all_badges():
+    """Get all available badges with their requirements"""
+    return [
+        {"badge_id": k, **v} for k, v in BADGES.items()
+    ]
+
+@api_router.get("/gamification/leaderboard")
+async def get_leaderboard(limit: int = 20):
+    """Get top students by XP"""
+    students = await db.users.find(
+        {"role": "student"},
+        {"_id": 0, "password": 0}
+    ).sort("xp", -1).limit(limit).to_list(limit)
+    
+    leaderboard = []
+    for idx, student in enumerate(students):
+        leaderboard.append({
+            "rank": idx + 1,
+            "student_id": student["id"],
+            "name": student["name"],
+            "xp": student.get("xp", 0),
+            "level": calculate_level(student.get("xp", 0))
+        })
+    
+    return leaderboard
+
+@api_router.get("/gamification/stats")
+async def get_gamification_stats(current_user: dict = Depends(get_current_user)):
+    """Get student's gamification statistics"""
+    xp = current_user.get("xp", 0)
+    level = calculate_level(xp)
+    xp_for_next_level = level * 100
+    xp_progress = xp % 100
+    
+    badges = await db.badges.find({"student_id": current_user["id"]}, {"_id": 0}).to_list(100)
+    
+    # Get rank
+    higher_count = await db.users.count_documents({
+        "role": "student",
+        "xp": {"$gt": xp}
+    })
+    rank = higher_count + 1
+    
+    return {
+        "xp": xp,
+        "level": level,
+        "xp_for_next_level": xp_for_next_level,
+        "xp_progress": xp_progress,
+        "badges_count": len(badges),
+        "total_badges": len(BADGES),
+        "rank": rank
+    }
+
+# ===================== STUDENT RESULTS & PDF =====================
 
 @api_router.get("/student/results")
 async def get_student_results(current_user: dict = Depends(get_current_user)):
@@ -709,6 +917,243 @@ async def get_student_analysis(current_user: dict = Depends(get_current_user)):
     ).sort("created_at", -1).to_list(50)
     return analysis
 
+@api_router.get("/student/report/{session_id}")
+async def generate_pdf_report(session_id: str, current_user: dict = Depends(get_current_user)):
+    """Generate PDF report for a specific assessment session"""
+    # Get assessment data
+    assessment = await db.assessments.find_one({"id": session_id}, {"_id": 0})
+    if not assessment:
+        raise HTTPException(status_code=404, detail="Asesmen tidak ditemukan")
+    
+    # Check authorization
+    if current_user["role"] == "student" and assessment["student_id"] != current_user["id"]:
+        raise HTTPException(status_code=403, detail="Akses ditolak")
+    if current_user["role"] == "parent" and assessment["student_id"] != current_user.get("child_id"):
+        raise HTTPException(status_code=403, detail="Akses ditolak")
+    
+    # Get analysis
+    analysis = await db.student_analysis.find_one({"session_id": session_id}, {"_id": 0})
+    
+    # Get student info
+    student = await db.users.find_one({"id": assessment["student_id"]}, {"_id": 0, "password": 0})
+    
+    # Get subject info
+    subject = await db.subjects.find_one({"id": assessment["subject_id"]}, {"_id": 0})
+    
+    # Get badges
+    badges = await db.badges.find({"student_id": assessment["student_id"]}, {"_id": 0}).to_list(100)
+    
+    # Create PDF
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, topMargin=1*cm, bottomMargin=1*cm)
+    
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(name='Title_Custom', fontSize=18, alignment=TA_CENTER, spaceAfter=20, fontName='Helvetica-Bold'))
+    styles.add(ParagraphStyle(name='Subtitle', fontSize=12, alignment=TA_CENTER, spaceAfter=10, textColor=colors.grey))
+    styles.add(ParagraphStyle(name='Header', fontSize=14, spaceAfter=10, fontName='Helvetica-Bold'))
+    styles.add(ParagraphStyle(name='Normal_Custom', fontSize=10, spaceAfter=5))
+    styles.add(ParagraphStyle(name='Footer_Custom', fontSize=8, alignment=TA_CENTER, textColor=colors.grey))
+    
+    elements = []
+    
+    # Header
+    elements.append(Paragraph("LAPORAN HASIL ASESMEN", styles['Title_Custom']))
+    elements.append(Paragraph("Sistem Pembelajaran Penguatan Literasi dan Numerasi Berbasis AI", styles['Subtitle']))
+    elements.append(Paragraph("SMP Negeri 1 Balikpapan", styles['Subtitle']))
+    elements.append(Spacer(1, 20))
+    
+    # Student Info
+    elements.append(Paragraph("INFORMASI SISWA", styles['Header']))
+    student_data = [
+        ["Nama", ":", student["name"] if student else "N/A"],
+        ["Email", ":", student["email"] if student else "N/A"],
+        ["Mata Pelajaran", ":", subject["name"] if subject else "N/A"],
+        ["Tanggal Asesmen", ":", assessment.get("completed_at", "N/A")[:10] if assessment.get("completed_at") else "N/A"],
+    ]
+    student_table = Table(student_data, colWidths=[3*cm, 0.5*cm, 10*cm])
+    student_table.setStyle(TableStyle([
+        ('FONTSIZE', (0, 0), (-1, -1), 10),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+    ]))
+    elements.append(student_table)
+    elements.append(Spacer(1, 20))
+    
+    # Score Summary
+    elements.append(Paragraph("HASIL ASESMEN", styles['Header']))
+    
+    score = assessment.get("score", 0)
+    literacy = assessment.get("literacy_score", analysis.get("literacy_score", 0) if analysis else 0)
+    numeracy = assessment.get("numeracy_score", analysis.get("numeracy_score", 0) if analysis else 0)
+    classification = analysis.get("classification", "N/A") if analysis else "N/A"
+    recommendation = analysis.get("recommendation", "N/A") if analysis else "N/A"
+    
+    score_data = [
+        ["Komponen", "Nilai", "Status"],
+        ["Skor Total", f"{score:.1f}%", "✓" if score >= 70 else "✗"],
+        ["Literasi", f"{literacy:.1f}%", "✓" if literacy >= 70 else "✗"],
+        ["Numerasi", f"{numeracy:.1f}%", "✓" if numeracy >= 70 else "✗"],
+    ]
+    
+    score_table = Table(score_data, colWidths=[6*cm, 4*cm, 3*cm])
+    score_table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#4F46E5')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, -1), 10),
+        ('ALIGN', (1, 0), (-1, -1), 'CENTER'),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+        ('TOPPADDING', (0, 0), (-1, -1), 8),
+    ]))
+    elements.append(score_table)
+    elements.append(Spacer(1, 20))
+    
+    # Classification
+    elements.append(Paragraph("KLASIFIKASI & REKOMENDASI", styles['Header']))
+    
+    class_color = colors.HexColor('#10B981') if classification == "High" else colors.HexColor('#F59E0B') if classification == "Medium" else colors.HexColor('#EF4444')
+    class_text = "TINGGI" if classification == "High" else "SEDANG" if classification == "Medium" else "RENDAH"
+    
+    rec_text = "Pengayaan - Lanjutkan dengan materi lebih menantang" if recommendation == "Enrichment" else \
+               "Penguatan - Perkuat pemahaman konsep dasar" if recommendation == "Reinforcement" else \
+               "Remedial - Pelajari ulang materi yang belum dipahami"
+    
+    class_data = [
+        ["Klasifikasi", class_text],
+        ["Rekomendasi", rec_text],
+    ]
+    class_table = Table(class_data, colWidths=[4*cm, 10*cm])
+    class_table.setStyle(TableStyle([
+        ('FONTSIZE', (0, 0), (-1, -1), 10),
+        ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+        ('BACKGROUND', (1, 0), (1, 0), class_color),
+        ('TEXTCOLOR', (1, 0), (1, 0), colors.white),
+        ('ALIGN', (1, 0), (1, 0), 'CENTER'),
+    ]))
+    elements.append(class_table)
+    elements.append(Spacer(1, 20))
+    
+    # Gamification Stats
+    if student:
+        elements.append(Paragraph("PENCAPAIAN GAMIFIKASI", styles['Header']))
+        xp = student.get("xp", 0)
+        level = calculate_level(xp)
+        
+        game_data = [
+            ["Level", str(level)],
+            ["Total XP", str(xp)],
+            ["Badge Diraih", f"{len(badges)}/{len(BADGES)}"],
+        ]
+        game_table = Table(game_data, colWidths=[4*cm, 10*cm])
+        game_table.setStyle(TableStyle([
+            ('FONTSIZE', (0, 0), (-1, -1), 10),
+            ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ]))
+        elements.append(game_table)
+        
+        if badges:
+            elements.append(Spacer(1, 10))
+            elements.append(Paragraph("Badge yang Diraih:", styles['Normal_Custom']))
+            badge_text = ", ".join([f"{b['icon']} {b['name']}" for b in badges[:5]])
+            if len(badges) > 5:
+                badge_text += f" (+{len(badges)-5} lainnya)"
+            elements.append(Paragraph(badge_text, styles['Normal_Custom']))
+    
+    elements.append(Spacer(1, 30))
+    
+    # Footer
+    elements.append(Paragraph(f"Dicetak pada: {datetime.now(timezone.utc).strftime('%d %B %Y %H:%M')} UTC", styles['Footer_Custom']))
+    elements.append(Paragraph("Design By Sunandar Ero, S.Kom", styles['Footer_Custom']))
+    
+    doc.build(elements)
+    buffer.seek(0)
+    
+    filename = f"Laporan_Asesmen_{student['name'].replace(' ', '_')}_{assessment.get('completed_at', 'N/A')[:10]}.pdf"
+    
+    return StreamingResponse(
+        buffer,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )
+
+# ===================== PARENT PORTAL =====================
+
+@api_router.post("/parent/link-child")
+async def link_parent_to_child(request: ParentLinkRequest, current_user: dict = Depends(get_current_user)):
+    """Link parent account to child's account"""
+    if current_user["role"] != "parent":
+        raise HTTPException(status_code=403, detail="Hanya akun orang tua yang dapat menghubungkan anak")
+    
+    child = await db.users.find_one({"email": request.child_email, "role": "student"}, {"_id": 0})
+    if not child:
+        raise HTTPException(status_code=404, detail="Siswa dengan email tersebut tidak ditemukan")
+    
+    await db.users.update_one(
+        {"id": current_user["id"]},
+        {"$set": {"child_id": child["id"]}}
+    )
+    
+    return {"message": "Berhasil menghubungkan dengan akun anak", "child_name": child["name"]}
+
+@api_router.get("/parent/child-progress")
+async def get_child_progress(current_user: dict = Depends(get_current_user)):
+    """Get child's learning progress (parent read-only view)"""
+    if current_user["role"] != "parent":
+        raise HTTPException(status_code=403, detail="Akses ditolak")
+    
+    child_id = current_user.get("child_id")
+    if not child_id:
+        raise HTTPException(status_code=400, detail="Belum ada anak yang terhubung")
+    
+    # Get child info
+    child = await db.users.find_one({"id": child_id}, {"_id": 0, "password": 0})
+    if not child:
+        raise HTTPException(status_code=404, detail="Data anak tidak ditemukan")
+    
+    # Get pre-assessment progress
+    pre_assessments = await db.pre_assessment.find(
+        {"student_id": child_id},
+        {"_id": 0}
+    ).to_list(10)
+    
+    # Get completed assessments
+    assessments = await db.assessments.find(
+        {"student_id": child_id, "status": "completed"},
+        {"_id": 0}
+    ).sort("completed_at", -1).to_list(20)
+    
+    # Get analysis
+    analysis = await db.student_analysis.find(
+        {"student_id": child_id},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(20)
+    
+    # Get badges
+    badges = await db.badges.find(
+        {"student_id": child_id},
+        {"_id": 0}
+    ).to_list(100)
+    
+    # Get subjects
+    subjects = await db.subjects.find({}, {"_id": 0}).to_list(10)
+    
+    return {
+        "child": {
+            "id": child["id"],
+            "name": child["name"],
+            "email": child["email"],
+            "xp": child.get("xp", 0),
+            "level": calculate_level(child.get("xp", 0))
+        },
+        "pre_assessments": pre_assessments,
+        "assessments": assessments,
+        "analysis": analysis,
+        "badges": badges,
+        "subjects": subjects
+    }
+
 # ===================== TEACHER DASHBOARD =====================
 
 @api_router.get("/teacher/students")
@@ -721,7 +1166,6 @@ async def get_teacher_students(current_user: dict = Depends(get_current_user)):
         {"_id": 0, "password": 0}
     ).to_list(500)
     
-    # Get progress for each student
     for student in students:
         progress = await db.pre_assessment.find(
             {"student_id": student["id"]},
@@ -734,6 +1178,7 @@ async def get_teacher_students(current_user: dict = Depends(get_current_user)):
             {"_id": 0}
         ).to_list(10)
         student["assessments"] = assessments
+        student["level"] = calculate_level(student.get("xp", 0))
     
     return students
 
@@ -747,7 +1192,6 @@ async def get_readiness_status(subject_id: str, current_user: dict = Depends(get
         {"_id": 0}
     ).to_list(500)
     
-    # Enrich with student names
     for progress in progress_list:
         student = await db.users.find_one(
             {"id": progress["student_id"]},
@@ -766,7 +1210,6 @@ async def get_integrity_logs(current_user: dict = Depends(get_current_user)):
     
     subject_filter = {}
     if current_user["role"] == "teacher" and current_user.get("subject"):
-        # Get subject ID by name
         subject = await db.subjects.find_one({"name": current_user["subject"]}, {"_id": 0})
         if subject:
             subject_filter["subject_id"] = subject["id"]
@@ -779,35 +1222,29 @@ async def get_analytics(subject_id: str, current_user: dict = Depends(get_curren
     if current_user["role"] not in ["teacher", "admin"]:
         raise HTTPException(status_code=403, detail="Akses ditolak")
     
-    # Get all completed assessments for subject
     assessments = await db.assessments.find(
         {"subject_id": subject_id, "status": "completed"},
         {"_id": 0}
     ).to_list(1000)
     
-    # Get all analysis
     analysis = await db.student_analysis.find(
         {"subject_id": subject_id},
         {"_id": 0}
     ).to_list(1000)
     
-    # Calculate statistics
     total_students = len(set([a["student_id"] for a in assessments]))
     avg_score = sum([a.get("score", 0) for a in assessments]) / max(len(assessments), 1)
     avg_literacy = sum([a.get("literacy_score", 0) for a in analysis]) / max(len(analysis), 1)
     avg_numeracy = sum([a.get("numeracy_score", 0) for a in analysis]) / max(len(analysis), 1)
     
-    # Classification distribution
     classifications = {"Low": 0, "Medium": 0, "High": 0}
     for a in analysis:
         classifications[a.get("classification", "Medium")] += 1
     
-    # Recommendation distribution
     recommendations = {"Remedial": 0, "Reinforcement": 0, "Enrichment": 0}
     for a in analysis:
         recommendations[a.get("recommendation", "Reinforcement")] += 1
     
-    # Integrity issues
     integrity_count = await db.integrity_logs.count_documents({"subject_id": subject_id})
     
     return {
@@ -840,18 +1277,21 @@ async def get_admin_stats(current_user: dict = Depends(get_current_user)):
     total_students = await db.users.count_documents({"role": "student"})
     total_teachers = await db.users.count_documents({"role": "teacher"})
     total_admins = await db.users.count_documents({"role": "admin"})
+    total_parents = await db.users.count_documents({"role": "parent"})
     total_subjects = await db.subjects.count_documents({})
     total_questions = await db.questions.count_documents({})
     total_materials = await db.learning_materials.count_documents({})
     total_assessments = await db.assessments.count_documents({"status": "completed"})
     total_integrity_issues = await db.integrity_logs.count_documents({})
+    total_badges_earned = await db.badges.count_documents({})
     
     return {
         "users": {
             "students": total_students,
             "teachers": total_teachers,
             "admins": total_admins,
-            "total": total_students + total_teachers + total_admins
+            "parents": total_parents,
+            "total": total_students + total_teachers + total_admins + total_parents
         },
         "content": {
             "subjects": total_subjects,
@@ -860,7 +1300,8 @@ async def get_admin_stats(current_user: dict = Depends(get_current_user)):
         },
         "activity": {
             "assessments": total_assessments,
-            "integrity_issues": total_integrity_issues
+            "integrity_issues": total_integrity_issues,
+            "badges_earned": total_badges_earned
         }
     }
 
@@ -870,7 +1311,6 @@ async def get_admin_stats(current_user: dict = Depends(get_current_user)):
 async def seed_database():
     """Seed database with initial data for demo"""
     
-    # Check if already seeded
     existing = await db.subjects.find_one({})
     if existing:
         return {"message": "Database sudah memiliki data"}
@@ -894,217 +1334,200 @@ async def seed_database():
     for subject in subjects:
         await db.subjects.insert_one(subject.model_dump())
     
-    # Create sample questions - IPA Literacy
-    ipa_literacy_questions = [
-        Question(
-            id=str(uuid.uuid4()),
-            subject_id="subject-ipa",
-            topic="Ekosistem",
-            question_text="Berdasarkan teks berikut: 'Dalam ekosistem hutan, tumbuhan hijau menghasilkan makanan melalui fotosintesis. Hewan herbivora memakan tumbuhan, dan hewan karnivora memakan herbivora.' Manakah pernyataan yang BENAR?",
-            options=[
-                "Karnivora adalah produsen dalam ekosistem",
-                "Tumbuhan hijau disebut konsumen primer",
-                "Herbivora memakan karnivora",
-                "Tumbuhan hijau adalah produsen dalam rantai makanan"
-            ],
-            correct_answer=3,
-            explanation="Tumbuhan hijau yang melakukan fotosintesis disebut produsen karena menghasilkan makanan sendiri.",
-            difficulty="easy",
-            question_type="literacy",
-            created_by="system"
-        ),
-        Question(
-            id=str(uuid.uuid4()),
-            subject_id="subject-ipa",
-            topic="Sistem Pencernaan",
-            question_text="Perhatikan diagram sistem pencernaan manusia. Organ X ditunjukkan sebagai kantong yang menyimpan empedu. Organ X adalah...",
-            options=[
-                "Lambung",
-                "Pankreas",
-                "Kantung empedu",
-                "Usus besar"
-            ],
-            correct_answer=2,
-            explanation="Kantung empedu adalah organ yang menyimpan empedu yang diproduksi oleh hati untuk membantu pencernaan lemak.",
-            difficulty="medium",
-            question_type="literacy",
-            created_by="system"
-        ),
-        Question(
-            id=str(uuid.uuid4()),
-            subject_id="subject-ipa",
-            topic="Klasifikasi Makhluk Hidup",
-            question_text="Dari teks: 'Kucing dan harimau memiliki ciri-ciri tubuh yang mirip seperti cakar yang dapat ditarik, mata yang dapat melihat dalam gelap, dan gigi taring yang tajam.' Kesimpulan yang tepat adalah...",
-            options=[
-                "Kucing dan harimau tidak memiliki hubungan kekerabatan",
-                "Kucing dan harimau termasuk dalam famili yang sama",
-                "Harimau adalah nenek moyang kucing",
-                "Kucing lebih besar dari harimau"
-            ],
-            correct_answer=1,
-            explanation="Kesamaan ciri morfologi menunjukkan bahwa kucing dan harimau termasuk dalam famili Felidae.",
-            difficulty="medium",
-            question_type="literacy",
-            created_by="system"
-        )
+    # ===================== IPA QUESTIONS =====================
+    ipa_questions = [
+        # EKOSISTEM - Literacy
+        Question(id=str(uuid.uuid4()), subject_id="subject-ipa", topic="Ekosistem",
+            question_text="Berdasarkan teks: 'Dalam ekosistem hutan, tumbuhan hijau menghasilkan makanan melalui fotosintesis. Hewan herbivora memakan tumbuhan, dan hewan karnivora memakan herbivora.' Manakah pernyataan yang BENAR?",
+            options=["Karnivora adalah produsen", "Tumbuhan hijau konsumen primer", "Herbivora memakan karnivora", "Tumbuhan hijau adalah produsen"],
+            correct_answer=3, explanation="Tumbuhan hijau yang melakukan fotosintesis disebut produsen karena menghasilkan makanan sendiri.",
+            difficulty="easy", question_type="literacy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-ipa", topic="Ekosistem",
+            question_text="Dalam rantai makanan: Padi → Tikus → Ular → Elang, yang disebut konsumen tingkat II adalah...",
+            options=["Padi", "Tikus", "Ular", "Elang"],
+            correct_answer=2, explanation="Ular memakan tikus (konsumen I), sehingga ular adalah konsumen tingkat II.",
+            difficulty="medium", question_type="literacy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-ipa", topic="Ekosistem",
+            question_text="Hubungan simbiosis antara bunga dan lebah disebut simbiosis...",
+            options=["Parasitisme", "Komensalisme", "Mutualisme", "Predasi"],
+            correct_answer=2, explanation="Mutualisme karena keduanya saling menguntungkan: lebah mendapat nektar, bunga terbantu penyerbukan.",
+            difficulty="easy", question_type="literacy", created_by="system"),
+        # SISTEM PENCERNAAN - Literacy
+        Question(id=str(uuid.uuid4()), subject_id="subject-ipa", topic="Sistem Pencernaan",
+            question_text="Organ yang menyimpan empedu untuk membantu pencernaan lemak adalah...",
+            options=["Lambung", "Pankreas", "Kantung empedu", "Usus besar"],
+            correct_answer=2, explanation="Kantung empedu menyimpan empedu yang diproduksi hati untuk mencerna lemak.",
+            difficulty="medium", question_type="literacy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-ipa", topic="Sistem Pencernaan",
+            question_text="Pencernaan kimiawi pertama kali terjadi di...",
+            options=["Mulut", "Kerongkongan", "Lambung", "Usus halus"],
+            correct_answer=0, explanation="Di mulut terjadi pencernaan kimiawi oleh enzim amilase yang mengubah amilum menjadi maltosa.",
+            difficulty="medium", question_type="literacy", created_by="system"),
+        # KLASIFIKASI - Literacy
+        Question(id=str(uuid.uuid4()), subject_id="subject-ipa", topic="Klasifikasi Makhluk Hidup",
+            question_text="Kucing dan harimau memiliki ciri mirip (cakar, gigi taring). Kesimpulannya adalah...",
+            options=["Tidak ada hubungan kekerabatan", "Termasuk famili yang sama", "Harimau nenek moyang kucing", "Kucing lebih besar"],
+            correct_answer=1, explanation="Kesamaan ciri morfologi menunjukkan kucing dan harimau termasuk famili Felidae.",
+            difficulty="medium", question_type="literacy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-ipa", topic="Klasifikasi Makhluk Hidup",
+            question_text="Lumut termasuk kelompok tumbuhan yang...",
+            options=["Berpembuluh dan berbiji", "Tidak berpembuluh", "Berbiji terbuka", "Berbiji tertutup"],
+            correct_answer=1, explanation="Lumut adalah tumbuhan tidak berpembuluh (non-vascular) dan tidak berbiji.",
+            difficulty="easy", question_type="literacy", created_by="system"),
+        # PENGUKURAN - Numeracy
+        Question(id=str(uuid.uuid4()), subject_id="subject-ipa", topic="Pengukuran",
+            question_text="Massa 2,5 kg dan volume 500 cm³. Massa jenis benda tersebut adalah...",
+            options=["0,005 g/cm³", "5 g/cm³", "0,5 g/cm³", "50 g/cm³"],
+            correct_answer=1, explanation="Massa jenis = 2500g / 500cm³ = 5 g/cm³",
+            difficulty="medium", question_type="numeracy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-ipa", topic="Pengukuran",
+            question_text="Panjang meja 1,5 m. Jika diukur dalam cm, panjangnya adalah...",
+            options=["15 cm", "150 cm", "1500 cm", "0,15 cm"],
+            correct_answer=1, explanation="1 m = 100 cm, jadi 1,5 m = 150 cm",
+            difficulty="easy", question_type="numeracy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-ipa", topic="Pengukuran",
+            question_text="Volume balok dengan p=10cm, l=5cm, t=4cm adalah...",
+            options=["100 cm³", "200 cm³", "150 cm³", "80 cm³"],
+            correct_answer=1, explanation="V = p × l × t = 10 × 5 × 4 = 200 cm³",
+            difficulty="easy", question_type="numeracy", created_by="system"),
+        # SUHU DAN KALOR - Numeracy
+        Question(id=str(uuid.uuid4()), subject_id="subject-ipa", topic="Suhu dan Kalor",
+            question_text="Suhu air naik dari 0°C ke 100°C dalam 10 menit. Laju kenaikan suhu adalah...",
+            options=["5°C/menit", "10°C/menit", "15°C/menit", "20°C/menit"],
+            correct_answer=1, explanation="Laju = (100-0)/10 = 10°C/menit",
+            difficulty="easy", question_type="numeracy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-ipa", topic="Suhu dan Kalor",
+            question_text="Suhu 37°C dikonversi ke Fahrenheit adalah... (°F = 9/5 × °C + 32)",
+            options=["98,6°F", "100°F", "96,8°F", "95°F"],
+            correct_answer=0, explanation="°F = (9/5 × 37) + 32 = 66,6 + 32 = 98,6°F",
+            difficulty="hard", question_type="numeracy", created_by="system"),
+        # GERAK DAN GAYA - Numeracy
+        Question(id=str(uuid.uuid4()), subject_id="subject-ipa", topic="Gerak dan Gaya",
+            question_text="Mobil menempuh 120 km dalam 2 jam. Kecepatan rata-rata mobil adalah...",
+            options=["30 km/jam", "60 km/jam", "90 km/jam", "120 km/jam"],
+            correct_answer=1, explanation="Kecepatan = jarak/waktu = 120/2 = 60 km/jam",
+            difficulty="easy", question_type="numeracy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-ipa", topic="Gerak dan Gaya",
+            question_text="Gaya 50 N digunakan untuk mendorong benda bermassa 10 kg. Percepatan benda adalah... (F=ma)",
+            options=["5 m/s²", "500 m/s²", "0,5 m/s²", "50 m/s²"],
+            correct_answer=0, explanation="a = F/m = 50/10 = 5 m/s²",
+            difficulty="medium", question_type="numeracy", created_by="system"),
     ]
     
-    # Create sample questions - IPA Numeracy
-    ipa_numeracy_questions = [
-        Question(
-            id=str(uuid.uuid4()),
-            subject_id="subject-ipa",
-            topic="Pengukuran",
-            question_text="Sebuah benda memiliki massa 2,5 kg dan volume 500 cm³. Berapakah massa jenis benda tersebut?",
-            options=[
-                "0,005 g/cm³",
-                "5 g/cm³",
-                "0,5 g/cm³",
-                "50 g/cm³"
-            ],
-            correct_answer=1,
-            explanation="Massa jenis = massa/volume = 2500 g / 500 cm³ = 5 g/cm³",
-            difficulty="medium",
-            question_type="numeracy",
-            created_by="system"
-        ),
-        Question(
-            id=str(uuid.uuid4()),
-            subject_id="subject-ipa",
-            topic="Suhu dan Kalor",
-            question_text="Grafik menunjukkan perubahan suhu air dari 0°C menjadi 100°C dalam 10 menit dengan pemanasan konstan. Berapa laju kenaikan suhu per menit?",
-            options=[
-                "5°C/menit",
-                "10°C/menit",
-                "15°C/menit",
-                "20°C/menit"
-            ],
-            correct_answer=1,
-            explanation="Laju = (100-0)/10 = 10°C/menit",
-            difficulty="easy",
-            question_type="numeracy",
-            created_by="system"
-        )
-    ]
-    
-    # Create sample questions - Informatika
-    inf_literacy_questions = [
-        Question(
-            id=str(uuid.uuid4()),
-            subject_id="subject-informatika",
-            topic="Computational Thinking",
-            question_text="Dalam memecahkan masalah, langkah pertama dalam berpikir komputasional adalah...",
-            options=[
-                "Menulis kode program",
-                "Dekomposisi - memecah masalah menjadi bagian lebih kecil",
-                "Menjalankan program",
-                "Membeli komputer baru"
-            ],
-            correct_answer=1,
-            explanation="Dekomposisi adalah langkah pertama dalam computational thinking untuk memecah masalah besar menjadi sub-masalah yang lebih mudah diselesaikan.",
-            difficulty="easy",
-            question_type="literacy",
-            created_by="system"
-        ),
-        Question(
-            id=str(uuid.uuid4()),
-            subject_id="subject-informatika",
-            topic="Digital Citizenship",
-            question_text="Manakah yang merupakan contoh perilaku digital yang baik (digital citizenship)?",
-            options=[
-                "Membagikan password kepada teman",
-                "Menyebarkan berita tanpa verifikasi",
-                "Menghormati hak cipta dan privasi orang lain",
-                "Mengunduh software bajakan"
-            ],
-            correct_answer=2,
-            explanation="Digital citizenship yang baik mencakup menghormati hak cipta, privasi, dan etika dalam penggunaan teknologi digital.",
-            difficulty="easy",
-            question_type="literacy",
-            created_by="system"
-        ),
-        Question(
-            id=str(uuid.uuid4()),
-            subject_id="subject-informatika",
-            topic="Algoritma",
-            question_text="Perhatikan algoritma berikut:\n1. Mulai\n2. Input nilai A dan B\n3. Jika A > B, cetak A\n4. Jika tidak, cetak B\n5. Selesai\n\nAlgoritma ini digunakan untuk...",
-            options=[
-                "Menjumlahkan dua bilangan",
-                "Mencari nilai terkecil",
-                "Mencari nilai terbesar",
-                "Mengurangi dua bilangan"
-            ],
-            correct_answer=2,
-            explanation="Algoritma ini membandingkan dua nilai dan mencetak nilai yang lebih besar.",
-            difficulty="medium",
-            question_type="literacy",
-            created_by="system"
-        )
-    ]
-    
-    # Informatika Numeracy
-    inf_numeracy_questions = [
-        Question(
-            id=str(uuid.uuid4()),
-            subject_id="subject-informatika",
-            topic="Data Analysis",
-            question_text="Dari data nilai siswa: 75, 80, 85, 90, 70. Berapakah rata-rata nilai tersebut?",
-            options=[
-                "75",
-                "80",
-                "85",
-                "90"
-            ],
-            correct_answer=1,
-            explanation="Rata-rata = (75+80+85+90+70)/5 = 400/5 = 80",
-            difficulty="easy",
-            question_type="numeracy",
-            created_by="system"
-        ),
-        Question(
-            id=str(uuid.uuid4()),
-            subject_id="subject-informatika",
-            topic="Sistem Digital",
-            question_text="Konversi bilangan biner 1010 ke desimal adalah...",
-            options=[
-                "8",
-                "10",
-                "12",
-                "14"
-            ],
-            correct_answer=1,
-            explanation="1010 biner = 1×8 + 0×4 + 1×2 + 0×1 = 8 + 0 + 2 + 0 = 10 desimal",
-            difficulty="medium",
-            question_type="numeracy",
-            created_by="system"
-        )
+    # ===================== INFORMATIKA QUESTIONS =====================
+    inf_questions = [
+        # COMPUTATIONAL THINKING - Literacy
+        Question(id=str(uuid.uuid4()), subject_id="subject-informatika", topic="Computational Thinking",
+            question_text="Langkah pertama dalam berpikir komputasional adalah...",
+            options=["Menulis kode program", "Dekomposisi - memecah masalah", "Menjalankan program", "Membeli komputer"],
+            correct_answer=1, explanation="Dekomposisi adalah langkah pertama untuk memecah masalah besar menjadi sub-masalah.",
+            difficulty="easy", question_type="literacy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-informatika", topic="Computational Thinking",
+            question_text="Pengenalan pola dalam computational thinking bertujuan untuk...",
+            options=["Membuat program lebih panjang", "Menemukan kesamaan dalam masalah", "Menghapus data", "Memperlambat komputer"],
+            correct_answer=1, explanation="Pattern recognition membantu menemukan kesamaan yang bisa digunakan untuk solusi efisien.",
+            difficulty="medium", question_type="literacy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-informatika", topic="Computational Thinking",
+            question_text="Abstraksi dalam pemrograman berarti...",
+            options=["Menambah detail yang tidak perlu", "Fokus pada hal penting, abaikan detail tidak relevan", "Membuat program rumit", "Menghapus semua kode"],
+            correct_answer=1, explanation="Abstraksi membantu fokus pada informasi penting dan mengabaikan detail yang tidak relevan.",
+            difficulty="medium", question_type="literacy", created_by="system"),
+        # ALGORITMA - Literacy
+        Question(id=str(uuid.uuid4()), subject_id="subject-informatika", topic="Algoritma",
+            question_text="Algoritma: Input A,B → Jika A>B cetak A, jika tidak cetak B. Algoritma ini untuk...",
+            options=["Menjumlahkan", "Mencari terkecil", "Mencari terbesar", "Mengurangi"],
+            correct_answer=2, explanation="Algoritma membandingkan dan mencetak nilai yang lebih besar.",
+            difficulty="medium", question_type="literacy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-informatika", topic="Algoritma",
+            question_text="Flowchart dengan bentuk belah ketupat menunjukkan...",
+            options=["Proses", "Input/Output", "Keputusan/Kondisi", "Mulai/Selesai"],
+            correct_answer=2, explanation="Belah ketupat (diamond) dalam flowchart menunjukkan percabangan/keputusan.",
+            difficulty="easy", question_type="literacy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-informatika", topic="Algoritma",
+            question_text="Pseudocode 'FOR i = 1 TO 5' akan melakukan perulangan sebanyak...",
+            options=["4 kali", "5 kali", "6 kali", "1 kali"],
+            correct_answer=1, explanation="Perulangan dari 1 sampai 5 berarti 5 kali iterasi.",
+            difficulty="easy", question_type="literacy", created_by="system"),
+        # DIGITAL CITIZENSHIP - Literacy
+        Question(id=str(uuid.uuid4()), subject_id="subject-informatika", topic="Digital Citizenship",
+            question_text="Contoh perilaku digital yang baik adalah...",
+            options=["Membagikan password", "Menyebarkan berita tanpa verifikasi", "Menghormati hak cipta dan privasi", "Mengunduh software bajakan"],
+            correct_answer=2, explanation="Digital citizenship yang baik mencakup menghormati hak cipta dan privasi orang lain.",
+            difficulty="easy", question_type="literacy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-informatika", topic="Digital Citizenship",
+            question_text="Phishing adalah...",
+            options=["Olahraga memancing", "Penipuan untuk mencuri data pribadi", "Jenis virus komputer", "Aplikasi editing foto"],
+            correct_answer=1, explanation="Phishing adalah upaya penipuan untuk mendapatkan informasi sensitif dengan menyamar sebagai entitas terpercaya.",
+            difficulty="medium", question_type="literacy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-informatika", topic="Digital Citizenship",
+            question_text="Password yang kuat sebaiknya...",
+            options=["Menggunakan tanggal lahir", "Sama dengan username", "Kombinasi huruf, angka, simbol", "Hanya 4 karakter"],
+            correct_answer=2, explanation="Password kuat menggunakan kombinasi huruf besar-kecil, angka, dan simbol minimal 8 karakter.",
+            difficulty="easy", question_type="literacy", created_by="system"),
+        # DATA ANALYSIS - Numeracy
+        Question(id=str(uuid.uuid4()), subject_id="subject-informatika", topic="Data Analysis",
+            question_text="Dari data: 75, 80, 85, 90, 70. Rata-rata adalah...",
+            options=["75", "80", "85", "90"],
+            correct_answer=1, explanation="Rata-rata = (75+80+85+90+70)/5 = 400/5 = 80",
+            difficulty="easy", question_type="numeracy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-informatika", topic="Data Analysis",
+            question_text="Dari data: 3, 5, 7, 9, 11. Median adalah...",
+            options=["5", "7", "9", "35"],
+            correct_answer=1, explanation="Median adalah nilai tengah setelah diurutkan. Data sudah urut, nilai tengah adalah 7.",
+            difficulty="easy", question_type="numeracy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-informatika", topic="Data Analysis",
+            question_text="Dari data: 2, 3, 3, 4, 5, 3, 6. Modus adalah...",
+            options=["2", "3", "4", "5"],
+            correct_answer=1, explanation="Modus adalah nilai yang paling sering muncul. Angka 3 muncul 3 kali.",
+            difficulty="easy", question_type="numeracy", created_by="system"),
+        # SISTEM DIGITAL - Numeracy
+        Question(id=str(uuid.uuid4()), subject_id="subject-informatika", topic="Sistem Digital",
+            question_text="Bilangan biner 1010 dalam desimal adalah...",
+            options=["8", "10", "12", "14"],
+            correct_answer=1, explanation="1010 = 1×8 + 0×4 + 1×2 + 0×1 = 8 + 2 = 10",
+            difficulty="medium", question_type="numeracy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-informatika", topic="Sistem Digital",
+            question_text="Desimal 15 dalam biner adalah...",
+            options=["1111", "1110", "1101", "1011"],
+            correct_answer=0, explanation="15 = 8+4+2+1 = 1111 dalam biner",
+            difficulty="medium", question_type="numeracy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-informatika", topic="Sistem Digital",
+            question_text="1 byte sama dengan...",
+            options=["4 bit", "8 bit", "16 bit", "32 bit"],
+            correct_answer=1, explanation="1 byte = 8 bit",
+            difficulty="easy", question_type="numeracy", created_by="system"),
+        Question(id=str(uuid.uuid4()), subject_id="subject-informatika", topic="Sistem Digital",
+            question_text="1 KB (Kilobyte) sama dengan...",
+            options=["100 byte", "1000 byte", "1024 byte", "10000 byte"],
+            correct_answer=2, explanation="1 KB = 2^10 = 1024 byte",
+            difficulty="medium", question_type="numeracy", created_by="system"),
     ]
     
     # Insert all questions
-    all_questions = ipa_literacy_questions + ipa_numeracy_questions + inf_literacy_questions + inf_numeracy_questions
+    all_questions = ipa_questions + inf_questions
     for q in all_questions:
         await db.questions.insert_one(q.model_dump())
     
-    # Create sample learning materials
+    # Create learning materials
     materials = [
-        LearningMaterial(
-            id=str(uuid.uuid4()),
-            subject_id="subject-ipa",
-            title="Pengenalan Ekosistem",
+        LearningMaterial(id=str(uuid.uuid4()), subject_id="subject-ipa", title="Pengenalan Ekosistem",
             content="Ekosistem adalah suatu sistem ekologi yang terbentuk oleh hubungan timbal balik antara makhluk hidup dengan lingkungannya. Komponen ekosistem terdiri dari komponen biotik (makhluk hidup) dan abiotik (tak hidup). Dalam ekosistem terjadi aliran energi dan siklus materi.",
-            topic="Ekosistem",
-            material_type="literacy",
-            created_by="system"
-        ),
-        LearningMaterial(
-            id=str(uuid.uuid4()),
-            subject_id="subject-informatika",
-            title="Dasar Berpikir Komputasional",
+            topic="Ekosistem", material_type="literacy", created_by="system"),
+        LearningMaterial(id=str(uuid.uuid4()), subject_id="subject-ipa", title="Sistem Pencernaan Manusia",
+            content="Sistem pencernaan manusia terdiri dari saluran pencernaan (mulut, kerongkongan, lambung, usus halus, usus besar) dan kelenjar pencernaan (kelenjar ludah, hati, pankreas). Proses pencernaan dibagi menjadi pencernaan mekanik dan kimiawi.",
+            topic="Sistem Pencernaan", material_type="literacy", created_by="system"),
+        LearningMaterial(id=str(uuid.uuid4()), subject_id="subject-ipa", title="Pengukuran dalam IPA",
+            content="Pengukuran adalah kegiatan membandingkan besaran dengan satuan. Besaran pokok: panjang (m), massa (kg), waktu (s), suhu (K), kuat arus (A), jumlah zat (mol), intensitas cahaya (cd). Alat ukur harus sesuai dengan besaran yang diukur.",
+            topic="Pengukuran", material_type="numeracy", created_by="system"),
+        LearningMaterial(id=str(uuid.uuid4()), subject_id="subject-informatika", title="Dasar Berpikir Komputasional",
             content="Berpikir komputasional adalah cara berpikir untuk menyelesaikan masalah dengan cara yang dapat diimplementasikan oleh komputer. Ada 4 pilar utama: Dekomposisi (memecah masalah), Pengenalan Pola, Abstraksi (fokus pada hal penting), dan Algoritma (langkah-langkah penyelesaian).",
-            topic="Computational Thinking",
-            material_type="literacy",
-            created_by="system"
-        )
+            topic="Computational Thinking", material_type="literacy", created_by="system"),
+        LearningMaterial(id=str(uuid.uuid4()), subject_id="subject-informatika", title="Pengenalan Algoritma",
+            content="Algoritma adalah urutan langkah-langkah logis untuk menyelesaikan masalah. Algoritma dapat disajikan dalam bentuk deskripsi, pseudocode, atau flowchart. Algoritma yang baik harus: jelas, memiliki awal dan akhir, efektif, dan dapat menghasilkan output.",
+            topic="Algoritma", material_type="literacy", created_by="system"),
+        LearningMaterial(id=str(uuid.uuid4()), subject_id="subject-informatika", title="Sistem Bilangan Digital",
+            content="Komputer menggunakan sistem bilangan biner (basis 2) dengan digit 0 dan 1. Konversi biner ke desimal: jumlahkan nilai posisi yang bernilai 1. Contoh: 1101 = 8+4+0+1 = 13. Setiap digit biner disebut bit, 8 bit = 1 byte.",
+            topic="Sistem Digital", material_type="numeracy", created_by="system"),
     ]
     
     for m in materials:
@@ -1112,42 +1535,27 @@ async def seed_database():
     
     # Create demo users
     demo_users = [
-        {
-            "id": "admin-1",
-            "email": "admin@smpn1balikpapan.sch.id",
-            "name": "Administrator",
-            "role": "admin",
-            "subject": None,
-            "password": hash_password("admin123"),
-            "created_at": datetime.now(timezone.utc).isoformat()
-        },
-        {
-            "id": "teacher-ipa",
-            "email": "guru.ipa@smpn1balikpapan.sch.id",
-            "name": "Budi Santoso",
-            "role": "teacher",
-            "subject": "IPA SMP",
-            "password": hash_password("guru123"),
-            "created_at": datetime.now(timezone.utc).isoformat()
-        },
-        {
-            "id": "teacher-inf",
-            "email": "guru.informatika@smpn1balikpapan.sch.id",
-            "name": "Siti Rahayu",
-            "role": "teacher",
-            "subject": "Informatika",
-            "password": hash_password("guru123"),
-            "created_at": datetime.now(timezone.utc).isoformat()
-        },
-        {
-            "id": "student-1",
-            "email": "siswa1@smpn1balikpapan.sch.id",
-            "name": "Ahmad Fauzi",
-            "role": "student",
-            "subject": None,
-            "password": hash_password("siswa123"),
-            "created_at": datetime.now(timezone.utc).isoformat()
-        }
+        {"id": "admin-1", "email": "admin@smpn1balikpapan.sch.id", "name": "Administrator",
+            "role": "admin", "subject": None, "child_id": None, "password": hash_password("admin123"),
+            "xp": 0, "level": 1, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": "teacher-ipa", "email": "guru.ipa@smpn1balikpapan.sch.id", "name": "Budi Santoso",
+            "role": "teacher", "subject": "IPA SMP", "child_id": None, "password": hash_password("guru123"),
+            "xp": 0, "level": 1, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": "teacher-inf", "email": "guru.informatika@smpn1balikpapan.sch.id", "name": "Siti Rahayu",
+            "role": "teacher", "subject": "Informatika", "child_id": None, "password": hash_password("guru123"),
+            "xp": 0, "level": 1, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": "student-1", "email": "siswa1@smpn1balikpapan.sch.id", "name": "Ahmad Fauzi",
+            "role": "student", "subject": None, "child_id": None, "password": hash_password("siswa123"),
+            "xp": 150, "level": 2, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": "student-2", "email": "siswa2@smpn1balikpapan.sch.id", "name": "Siti Aminah",
+            "role": "student", "subject": None, "child_id": None, "password": hash_password("siswa123"),
+            "xp": 280, "level": 3, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": "student-3", "email": "siswa3@smpn1balikpapan.sch.id", "name": "Budi Pratama",
+            "role": "student", "subject": None, "child_id": None, "password": hash_password("siswa123"),
+            "xp": 50, "level": 1, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": "parent-1", "email": "orangtua1@gmail.com", "name": "Ibu Aminah",
+            "role": "parent", "subject": None, "child_id": "student-1", "password": hash_password("parent123"),
+            "xp": 0, "level": 1, "created_at": datetime.now(timezone.utc).isoformat()},
     ]
     
     for user in demo_users:
