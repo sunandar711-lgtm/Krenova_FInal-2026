@@ -519,6 +519,10 @@ def main():
     subjects = tester.test_subjects()
     
     tester.test_student_features(subjects)
+    tester.test_gamification_features()
+    tester.test_parent_portal()
+    tester.test_questions_count(subjects)
+    tester.test_chatbot_restrictions(subjects)
     tester.test_teacher_features(subjects)
     tester.test_admin_features()
     tester.test_access_control()
