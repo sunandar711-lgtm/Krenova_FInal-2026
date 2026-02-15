@@ -1,0 +1,169 @@
+<analysis>An excellent summary would be:
+
+**original_problem_statement:**
+The user wants to build a responsive full-stack web application named Sistem Pembelajaran Penguatan Literasi dan Numerasi Berbasis AI for SMP Negeri 1 Balikpapan.
+
+**PRODUCT REQUIREMENTS:**
+- **Target Users**: Grade 7 Students, Teachers (IPA & Informatika), and School Admins.
+- **Branding**: Display SMP Negeri 1 Balikpapan logo and include Design By Sunandar Ero, S.Kom in the footer.
+- **Core Concept**: An AI-assisted learning system with a mandatory pre-assessment, a locked main assessment until pre-assessment is passed, an AI chatbot for learning, and anti-cheating monitoring.
+- **User Roles**:
+    - **Student**: Login, AI Chatbot, Adaptive Practice, Main Assessment, View Results, Gamification (XP, Badges, Leaderboard).
+    - **Teacher**: Dashboard to monitor student readiness, view results, and see integrity logs (tab switching). Can add learning materials and questions.
+    - **Admin**: Manage users, subjects, and questions.
+    - **Parent**: Read-only portal to view their child's progress (XP, level).
+- **Subjects**: IPA (Science) and Informatika (IT) for Grade 7.
+- **AI Chatbot**: Must use Gemini 3 Flash. It should explain concepts, provide examples, and be restricted to only answering questions related to the learning material.
+- **Main Assessment**: Timer-based, full-screen, with anti-cheating that detects tab switching, shows a warning, and restarts the assessment.
+- **Question Format**: Must follow the ANBK SMP style (stimulus-based questions with various types like multiple choice, complex multiple choice, etc.).
+- **Tech Stack**: React Frontend, FastAPI Backend, MongoDB. Authentication is JWT-based.
+- **Other Features**: PDF report generation for student results.
+
+**User's preferred language**: Bahasa Indonesia
+
+**what currently exists?**
+A functional full-stack application with a React frontend and FastAPI backend. It includes JWT-based authentication for four roles (Student, Teacher, Admin, Parent). Key features implemented are: student/teacher/admin/parent dashboards, an AI chatbot (using Gemini Flash), a gamification system (XP, badges, leaderboard), PDF report generation for student results, and an expanded question bank. The application is responsive.
+
+**Last working item**:
+- **Last item agent was working**: Implementing the ANBK (Asesmen Nasional Berbasis Komputer) question format. This required a significant data model change to support stimulus-based questions, where a piece of text, an image, or a table can be the basis for multiple questions. The agent created a new data file () with the new format and was in the process of modifying  to use this new data structure for database seeding and assessment delivery.
+- **Status**: IN PROGRESS
+- **Agent Testing Done**: N
+- **Which testing method agent to use?**: both
+- **User Testing Done**: N
+
+**All Pending/In progress Issue list**:
+-   **Issue 1: Complete ANBK Question Format Integration (P0)**
+    -   **Description**: The user requested that all questions follow the national standard ANBK format, which is stimulus-based. The backend data model has been partially updated, but the work is incomplete. The frontend has not been touched to render this new format.
+    -   **Attempted fixes**: Created  with the new data structure. Started modifying the  Pydantic model and the database seeding function in .
+    -   **Next debug checklist**:
+        1.  Complete the replacement of the old database seeding logic in  to use the data from .
+        2.  Verify and update the API endpoints (e.g., ) to correctly serve the new question format (stimulus + associated questions).
+        3.  Modify the frontend pages ( and ) to render the new format. This will require significant UI changes to display the stimulus and its related questions together.
+        4.  Drop the database collections and re-seed using the new ANBK questions to ensure data consistency.
+        5.  Perform end-to-end testing using the testing agent.
+    -   **Why fix this issue and what will be achieved with the fix?**: This is a direct and critical user requirement to align the application's content with national educational standards.
+    -   **Status**: IN PROGRESS
+    -   **Is recurring issue?**: N
+    -   **Should Test frontend/backend/both after fix?**: both
+
+**In progress Task List**:
+-   **Task 1: Integrate ANBK Questions into the system**
+    -   **Where to resume**: The agent was in , about to replace the entire database seeding function with a new one that imports and processes questions from .
+    -   **What will be achieved with this?**: The application's core feature (assessment) will meet the user's latest requirement for ANBK-compliant questions.
+    -   **Status**: IN PROGRESS
+    -   **Should Test frontend/backend/both after fix?**: both
+
+**Upcoming and Future Tasks**
+There are no other pending future tasks. All previous user requests have either been completed or are part of the current in-progress task.
+
+**Completed work in this session**
+-   Full-stack application with role-based authentication (Student, Teacher, Admin, Parent).
+-   Implemented AI Chatbot using Gemini 3 Flash.
+-   Created Student, Teacher, and Admin dashboards with analytics.
+-   Developed Gamification System (XP, Badges, Leaderboard) in  and .
+-   Built a read-only Parent Portal ().
+-   Added PDF report generation for student results ().
+-   Expanded the question bank with more questions.
+-   Constrained the chatbot's scope to only answer learning-related questions.
+-   Initial implementation of anti-cheating mechanism.
+
+**Earlier issues found/mentioned but not fixed**
+-   **Issue 1: Minor Chatbot Input Test Failure**
+    -   **Description**: In the test report from , the testing agent reported a minor issue finding the chatbot input element, despite a  being present. The agent verified the ID was there but didn't resolve the underlying reason for the test failure.
+    -   **Debug checklist**:
+        1.  Review the  file for the specific error message from the testing agent.
+        2.  Inspect  and ensure the element with  is always visible and not conditionally rendered in a way that would make it unavailable to the test script.
+    -   **Why to solve this issue and what will be achieved with this?**: To ensure test suite robustness and achieve a 100% pass rate.
+    -   **Should Test frontend/backend/both after fix**: frontend
+    -   **Is recurring issue?**: N
+
+**Known issue recurrence from previous fork**
+-   None.
+
+**Code Architecture**
+
+
+**Key Technical Concepts**
+-   **Backend**: FastAPI, MongoDB (via ), Pydantic for data validation, JWT for authentication, Role-Based Access Control (RBAC).
+-   **Frontend**: React, React Router,  for API calls, Tailwind CSS for styling.
+-   **Integrations**: Gemini 3 Flash for AI Chatbot,  for PDF generation.
+
+**key DB schema**
+-   : { , ,  ('student', 'teacher', 'admin', 'parent'), ,  (for teachers),  (for parents), ,  }
+-   : {  }
+-   : { , ,  }
+-   : { , , , :[{, }], , ,  } (This is the new ANBK structure being implemented).
+-   : { , , , ,  }
+-   : { ,  ('tab_switch'),  }
+-   : { , ,  }
+
+**changes in tech stack**
+-   None.
+
+**All files of reference**
+-   : The core backend logic. Currently being modified for ANBK questions.
+-   : A new file containing the ANBK-formatted questions to be seeded.
+-   : The frontend page that will need significant modification to render ANBK questions.
+-   : Contains all the application routes.
+-   : Contains the product requirements and a log of completed features.
+
+**Areas that need refactoring**:
+-   The  file is over 1500 lines long and contains all logic for auth, different user roles, seeding, and API endpoints. It should be broken down into smaller, more manageable FastAPI routers (e.g., , , ) to improve maintainability.
+
+**key api endpoints**
+-   , 
+-    (to be replaced/updated for ANBK)
+-   
+-   , , , 
+-   
+-   
+-   
+-   
+
+**Critical Info for New Agent**
+-   The immediate priority is completing the transition to ANBK-style questions. This is a multi-step process involving backend data seeding, API adjustments, and major frontend UI work on the assessment page.
+-   The backend file  has become a monolith. After the current feature is implemented, strongly consider refactoring it into separate routers for better code organization.
+-   When working on the frontend for the ANBK questions, you will need to design a component that first displays the stimulus (text, image, etc.) and then lists all the questions associated with it.
+
+**documents and test reports created in this job**
+-   
+-   
+-   
+
+**Last 10 User Messages and any pending HUMAN messages**
+1.  **User**: Adjust the questions to ANBK SMP type.
+2.  **Agent**: *Researches ANBK format.*
+3.  **Agent**: *Understands ANBK format and plans to update backend.*
+4.  **Agent**: *Creates .*
+5.  **Agent**: *Starts modifying  to support the new format.*
+6.  **Agent**: *Updates the Pydantic  model in .*
+7.  **Agent**: *Inspects the existing seed function in  to prepare for replacement.*
+8.  **Agent**: States intention to replace the entire seed section.
+9.  **User**: (Previous request) Skip email, make parent portal read-only, add gamification, constrain chatbot.
+10. **Agent**: Acknowledges and plans to implement those features (which are now complete).
+
+**Project Health Check:**
+-   **Broken**: Nothing is broken, but the assessment feature is in a transitional state.
+-   **Mocked**: The adaptive practice is likely rule-based rather than deeply adaptive at this stage.
+
+**3rd Party Integrations**
+-   **Gemini 3 Flash** (Text Generation) — uses Emergent LLM Key.
+
+**Testing status**
+-   **Testing agent used after significant changes**: YES
+-   **Troubleshoot agent used after agent stuck in loop**: NO
+-   **Test files created**: None. Testing was done via .
+-   **Known regressions**: None.
+
+**Credentials to test flow:**
+The database is seeded with the following users (password for all is siswa123):
+-   **Admin**: 
+-   **Teacher (IPA)**: 
+-   **Teacher (Informatika)**: 
+-   **Student 1**: 
+-   **Student 2**: 
+-   **Parent**:  (child is Ahmad)
+
+**What agent forgot to execute**
+-   The agent has not yet implemented the frontend changes required to display the new ANBK question format.
+-   The minor chatbot input test failure from the previous testing cycle was not fully resolved.</analysis>

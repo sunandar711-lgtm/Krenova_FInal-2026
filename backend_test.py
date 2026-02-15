@@ -4,7 +4,7 @@ import json
 from datetime import datetime
 
 class LitNumAPITester:
-    def __init__(self, base_url="https://litnum-ai.preview.emergentagent.com"):
+    def __init__(self, base_url="https://ai-literacy-learning.preview.emergentagent.com"):
         self.base_url = base_url
         self.tokens = {}  # Store tokens for different users
         self.tests_run = 0
