@@ -44,6 +44,7 @@ const Layout = ({ children }) => {
       return [
         { href: '/student', label: 'Dashboard', icon: Home },
         { href: '/student/results', label: 'Hasil Saya', icon: BarChart2 },
+        { href: '/student/gamification', label: 'Pencapaian', icon: GraduationCap },
       ];
     }
     if (user?.role === 'teacher') {

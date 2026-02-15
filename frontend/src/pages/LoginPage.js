@@ -68,6 +68,9 @@ const LoginPage = () => {
       case 'admin':
         navigate('/admin');
         break;
+      case 'parent':
+        navigate('/parent');
+        break;
       default:
         navigate('/');
     }
@@ -199,6 +202,10 @@ const LoginPage = () => {
                   <span className="px-2 py-1 bg-amber-100 text-amber-700 rounded">Admin:</span>
                   <span className="text-slate-600">admin@smpn1balikpapan.sch.id / admin123</span>
                 </div>
+                <div className="flex flex-wrap gap-2">
+                  <span className="px-2 py-1 bg-purple-100 text-purple-700 rounded">Orang Tua:</span>
+                  <span className="text-slate-600">orangtua1@gmail.com / parent123</span>
+                </div>
               </div>
             </div>
           </div>
@@ -324,6 +331,12 @@ const LoginPage = () => {
                               <div className="flex items-center gap-2">
                                 <BookOpen className="w-4 h-4" />
                                 Guru
+                              </div>
+                            </SelectItem>
+                            <SelectItem value="parent">
+                              <div className="flex items-center gap-2">
+                                <Shield className="w-4 h-4" />
+                                Orang Tua
                               </div>
                             </SelectItem>
                           </SelectContent>
