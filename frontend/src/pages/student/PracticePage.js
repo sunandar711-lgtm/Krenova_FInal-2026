@@ -7,6 +7,7 @@ import { RadioGroup, RadioGroupItem } from '../../components/ui/radio-group';
 import { Label } from '../../components/ui/label';
 import { Progress } from '../../components/ui/progress';
 import { Badge } from '../../components/ui/badge';
+import ANBKStimulus from '../../components/ANBKStimulus';
 import { toast } from 'sonner';
 import axios from 'axios';
 import { 
@@ -17,7 +18,8 @@ import {
   Loader2,
   Target,
   Trophy,
-  RefreshCw
+  RefreshCw,
+  FileText
 } from 'lucide-react';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL;
@@ -26,7 +28,9 @@ const PracticePage = () => {
   const { subjectId } = useParams();
   const [subject, setSubject] = useState(null);
   const [questions, setQuestions] = useState([]);
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const [stimulusGroups, setStimulusGroups] = useState([]);
+  const [currentGroupIndex, setCurrentGroupIndex] = useState(0);
+  const [currentQuestionInGroup, setCurrentQuestionInGroup] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState(null);
   const [submitted, setSubmitted] = useState(false);
   const [result, setResult] = useState(null);
@@ -49,7 +53,16 @@ const PracticePage = () => {
       
       // Fetch practice questions
       const questionsRes = await axios.get(`${API_URL}/api/practice/questions/${subjectId}`);
-      setQuestions(questionsRes.data);
+      
+      // Handle new ANBK format
+      if (questionsRes.data.stimulus_groups) {
+        setQuestions(questionsRes.data.questions);
+        setStimulusGroups(questionsRes.data.stimulus_groups);
+      } else {
+        // Fallback for old format
+        setQuestions(questionsRes.data);
+        setStimulusGroups([{ stimulus: null, questions: questionsRes.data }]);
+      }
       
       // Fetch progress
       const progressRes = await axios.get(`${API_URL}/api/pre-assessment/${subjectId}`);
@@ -65,6 +78,18 @@ const PracticePage = () => {
     }
   };
 
+  const getCurrentGlobalIndex = () => {
+    let index = 0;
+    for (let i = 0; i < currentGroupIndex; i++) {
+      index += stimulusGroups[i]?.questions?.length || 0;
+    }
+    return index + currentQuestionInGroup;
+  };
+
+  const currentGroup = stimulusGroups[currentGroupIndex];
+  const currentQuestion = currentGroup?.questions?.[currentQuestionInGroup];
+  const globalIndex = getCurrentGlobalIndex();
+
   const handleSubmit = async () => {
     if (selectedAnswer === null) {
       toast.error('Pilih jawaban terlebih dahulu');
@@ -75,7 +100,7 @@ const PracticePage = () => {
     
     try {
       const response = await axios.post(`${API_URL}/api/practice/submit`, {
-        question_id: questions[currentIndex].id,
+        question_id: currentQuestion.id,
         answer: selectedAnswer
       });
       
@@ -89,7 +114,7 @@ const PracticePage = () => {
       }));
       
       if (response.data.correct) {
-        toast.success('Jawaban benar! 🎉');
+        toast.success(`Jawaban benar! +${response.data.xp_gained} XP 🎉`);
       } else {
         toast.error('Jawaban salah. Coba lagi!');
       }
@@ -102,16 +127,26 @@ const PracticePage = () => {
   };
 
   const handleNext = () => {
-    if (currentIndex < questions.length - 1) {
-      setCurrentIndex(currentIndex + 1);
-      setSelectedAnswer(null);
-      setSubmitted(false);
-      setResult(null);
+    if (currentQuestionInGroup < currentGroup.questions.length - 1) {
+      setCurrentQuestionInGroup(prev => prev + 1);
+    } else if (currentGroupIndex < stimulusGroups.length - 1) {
+      setCurrentGroupIndex(prev => prev + 1);
+      setCurrentQuestionInGroup(0);
     }
+    setSelectedAnswer(null);
+    setSubmitted(false);
+    setResult(null);
+  };
+
+  const isLastQuestion = () => {
+    const isLastGroup = currentGroupIndex === stimulusGroups.length - 1;
+    const isLastInGroup = currentQuestionInGroup === (currentGroup?.questions?.length || 1) - 1;
+    return isLastGroup && isLastInGroup;
   };
 
   const handleRefresh = async () => {
-    setCurrentIndex(0);
+    setCurrentGroupIndex(0);
+    setCurrentQuestionInGroup(0);
     setSelectedAnswer(null);
     setSubmitted(false);
     setResult(null);
@@ -131,8 +166,7 @@ const PracticePage = () => {
     );
   }
 
-  const currentQuestion = questions[currentIndex];
-  const progress = ((currentIndex + 1) / questions.length) * 100;
+  const progress = ((globalIndex + 1) / questions.length) * 100;
 
   return (
     <Layout>
@@ -149,7 +183,7 @@ const PracticePage = () => {
               <h1 className="text-lg font-semibold text-slate-900">
                 Latihan Adaptif - {subject?.name}
               </h1>
-              <p className="text-sm text-slate-500">Selesaikan minimal 3 soal untuk membuka asesmen</p>
+              <p className="text-sm text-slate-500">Format ANBK dengan stimulus</p>
             </div>
           </div>
           <Button variant="outline" size="sm" onClick={handleRefresh} data-testid="refresh-button">
@@ -194,35 +228,58 @@ const PracticePage = () => {
         {/* Progress */}
         <div className="mb-6">
           <div className="flex justify-between text-sm mb-2">
-            <span className="text-slate-600">Soal {currentIndex + 1} dari {questions.length}</span>
+            <span className="text-slate-600">
+              Soal {globalIndex + 1} dari {questions.length}
+              {stimulusGroups.length > 1 && (
+                <span className="ml-2 text-indigo-600">
+                  (Stimulus {currentGroupIndex + 1}/{stimulusGroups.length})
+                </span>
+              )}
+            </span>
             <span className="font-medium text-slate-900">{Math.round(progress)}%</span>
           </div>
           <Progress value={progress} className="h-2" />
         </div>
+
+        {/* ANBK Stimulus Display */}
+        {currentGroup?.stimulus && (
+          <ANBKStimulus 
+            stimulus={currentGroup.stimulus} 
+            stimulusType={currentGroup.stimulus_type}
+          />
+        )}
 
         {/* Question Card */}
         {currentQuestion ? (
           <Card className="card-base animate-fade-in">
             <CardHeader>
               <div className="flex items-center justify-between">
-                <Badge variant="outline" className={
-                  currentQuestion.question_type === 'literacy' 
-                    ? 'border-indigo-200 text-indigo-700' 
-                    : 'border-emerald-200 text-emerald-700'
-                }>
-                  {currentQuestion.question_type === 'literacy' ? 'Literasi' : 'Numerasi'}
-                </Badge>
-                <Badge variant="outline" className={
-                  currentQuestion.difficulty === 'easy' 
-                    ? 'border-emerald-200 text-emerald-700' 
-                    : currentQuestion.difficulty === 'hard'
-                    ? 'border-red-200 text-red-700'
-                    : 'border-amber-200 text-amber-700'
-                }>
-                  {currentQuestion.difficulty === 'easy' ? 'Mudah' : currentQuestion.difficulty === 'hard' ? 'Sulit' : 'Sedang'}
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className={
+                    currentQuestion.question_type === 'literacy' 
+                      ? 'border-indigo-200 text-indigo-700' 
+                      : 'border-emerald-200 text-emerald-700'
+                  }>
+                    {currentQuestion.question_type === 'literacy' ? 'Literasi' : 'Numerasi'}
+                  </Badge>
+                  <Badge variant="outline" className={
+                    currentQuestion.difficulty === 'easy' 
+                      ? 'border-emerald-200 text-emerald-700' 
+                      : currentQuestion.difficulty === 'hard'
+                      ? 'border-red-200 text-red-700'
+                      : 'border-amber-200 text-amber-700'
+                  }>
+                    {currentQuestion.difficulty === 'easy' ? 'Mudah' : currentQuestion.difficulty === 'hard' ? 'Sulit' : 'Sedang'}
+                  </Badge>
+                </div>
+                {currentGroup?.stimulus && (
+                  <Badge variant="outline" className="border-slate-200 text-slate-600">
+                    <FileText className="w-3 h-3 mr-1" />
+                    Pertanyaan {currentQuestionInGroup + 1}/{currentGroup.questions.length}
+                  </Badge>
+                )}
               </div>
-              <CardTitle className="text-lg mt-4 leading-relaxed">
+              <CardTitle className="text-lg mt-4 leading-relaxed" data-testid="question-text">
                 {currentQuestion.question_text}
               </CardTitle>
             </CardHeader>
@@ -232,7 +289,7 @@ const PracticePage = () => {
                 onValueChange={(value) => setSelectedAnswer(parseInt(value))}
                 disabled={submitted}
               >
-                {currentQuestion.options.map((option, index) => {
+                {currentQuestion.options?.map((option, index) => {
                   let optionClass = "flex items-center space-x-3 p-4 rounded-lg border transition-all cursor-pointer ";
                   
                   if (submitted) {
@@ -250,7 +307,7 @@ const PracticePage = () => {
                   }
                   
                   return (
-                    <div key={index} className={optionClass}>
+                    <div key={index} className={optionClass} data-testid={`option-${index}`}>
                       <RadioGroupItem 
                         value={index.toString()} 
                         id={`option-${index}`}
@@ -278,6 +335,9 @@ const PracticePage = () => {
                 <div className={`p-4 rounded-lg ${result.correct ? 'bg-emerald-50 border border-emerald-200' : 'bg-amber-50 border border-amber-200'}`}>
                   <p className="text-sm font-medium text-slate-900 mb-1">Penjelasan:</p>
                   <p className="text-sm text-slate-700">{result.explanation}</p>
+                  {result.xp_gained > 0 && (
+                    <p className="text-sm font-medium text-indigo-600 mt-2">+{result.xp_gained} XP diperoleh!</p>
+                  )}
                 </div>
               )}
 
@@ -295,7 +355,7 @@ const PracticePage = () => {
                     ) : null}
                     Kirim Jawaban
                   </Button>
-                ) : currentIndex < questions.length - 1 ? (
+                ) : !isLastQuestion() ? (
                   <Button 
                     onClick={handleNext}
                     className="btn-primary"
