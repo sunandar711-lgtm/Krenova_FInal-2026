@@ -219,6 +219,8 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
         raise HTTPException(status_code=401, detail="Token sudah expired")
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Token tidak valid")
+    except Exception:
+        raise HTTPException(status_code=401, detail="Autentikasi gagal")
 
 # ===================== AUTH ROUTES =====================
 
