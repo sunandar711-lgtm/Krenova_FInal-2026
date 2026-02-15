@@ -6,6 +6,7 @@ import { RadioGroup, RadioGroupItem } from '../../components/ui/radio-group';
 import { Label } from '../../components/ui/label';
 import { Progress } from '../../components/ui/progress';
 import { Badge } from '../../components/ui/badge';
+import ANBKStimulus from '../../components/ANBKStimulus';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,7 +27,8 @@ import {
   CheckCircle2,
   Trophy,
   Target,
-  BookOpen
+  BookOpen,
+  FileText
 } from 'lucide-react';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL;
@@ -40,8 +42,10 @@ const AssessmentPage = () => {
   const [progress, setProgress] = useState(null);
   const [session, setSession] = useState(null);
   const [questions, setQuestions] = useState([]);
+  const [stimulusGroups, setStimulusGroups] = useState([]);
   const [answers, setAnswers] = useState({});
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const [currentGroupIndex, setCurrentGroupIndex] = useState(0);
+  const [currentQuestionInGroup, setCurrentQuestionInGroup] = useState(0);
   const [timeLeft, setTimeLeft] = useState(60 * 60); // 60 minutes in seconds
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -113,8 +117,10 @@ const AssessmentPage = () => {
     setPhase('intro');
     setSession(null);
     setQuestions([]);
+    setStimulusGroups([]);
     setAnswers({});
-    setCurrentIndex(0);
+    setCurrentGroupIndex(0);
+    setCurrentQuestionInGroup(0);
     setTimeLeft(60 * 60);
     toast.error('Asesmen diulang karena pelanggaran integritas');
   };
@@ -148,6 +154,7 @@ const AssessmentPage = () => {
       
       setSession(response.data);
       setQuestions(response.data.questions);
+      setStimulusGroups(response.data.stimulus_groups || []);
       setTimeLeft(response.data.time_limit * 60);
       setPhase('assessment');
       
@@ -183,9 +190,9 @@ const AssessmentPage = () => {
         await document.exitFullscreen();
       }
       
-      const answersArray = questions.map((q, index) => ({
+      const answersArray = questions.map((q) => ({
         question_id: q.id,
-        answer: answers[index] ?? -1
+        answer: answers[q.id] ?? -1
       }));
       
       const response = await axios.post(
@@ -211,8 +218,68 @@ const AssessmentPage = () => {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
+  // Calculate current question index across all groups
+  const getCurrentGlobalIndex = () => {
+    let index = 0;
+    for (let i = 0; i < currentGroupIndex; i++) {
+      index += stimulusGroups[i]?.questions?.length || 0;
+    }
+    return index + currentQuestionInGroup;
+  };
+
+  // Navigate between questions
+  const goToNext = () => {
+    const currentGroup = stimulusGroups[currentGroupIndex];
+    if (!currentGroup) return;
+
+    if (currentQuestionInGroup < currentGroup.questions.length - 1) {
+      setCurrentQuestionInGroup(prev => prev + 1);
+    } else if (currentGroupIndex < stimulusGroups.length - 1) {
+      setCurrentGroupIndex(prev => prev + 1);
+      setCurrentQuestionInGroup(0);
+    }
+  };
+
+  const goToPrevious = () => {
+    if (currentQuestionInGroup > 0) {
+      setCurrentQuestionInGroup(prev => prev - 1);
+    } else if (currentGroupIndex > 0) {
+      setCurrentGroupIndex(prev => prev - 1);
+      const prevGroup = stimulusGroups[currentGroupIndex - 1];
+      setCurrentQuestionInGroup(prevGroup?.questions?.length - 1 || 0);
+    }
+  };
+
+  const goToQuestion = (globalIndex) => {
+    let count = 0;
+    for (let g = 0; g < stimulusGroups.length; g++) {
+      const group = stimulusGroups[g];
+      for (let q = 0; q < group.questions.length; q++) {
+        if (count === globalIndex) {
+          setCurrentGroupIndex(g);
+          setCurrentQuestionInGroup(q);
+          return;
+        }
+        count++;
+      }
+    }
+  };
+
+  const isLastQuestion = () => {
+    const isLastGroup = currentGroupIndex === stimulusGroups.length - 1;
+    const currentGroup = stimulusGroups[currentGroupIndex];
+    const isLastInGroup = currentQuestionInGroup === (currentGroup?.questions?.length || 1) - 1;
+    return isLastGroup && isLastInGroup;
+  };
+
+  const isFirstQuestion = () => {
+    return currentGroupIndex === 0 && currentQuestionInGroup === 0;
+  };
+
   const answeredCount = Object.keys(answers).length;
-  const currentQuestion = questions[currentIndex];
+  const currentGroup = stimulusGroups[currentGroupIndex];
+  const currentQuestion = currentGroup?.questions?.[currentQuestionInGroup];
+  const globalIndex = getCurrentGlobalIndex();
 
   if (loading) {
     return (
@@ -241,10 +308,23 @@ const AssessmentPage = () => {
               <div className="w-16 h-16 rounded-full bg-indigo-100 flex items-center justify-center mx-auto mb-4">
                 <BookOpen className="w-8 h-8 text-indigo-600" />
               </div>
-              <CardTitle className="text-2xl">Asesmen Utama</CardTitle>
+              <CardTitle className="text-2xl">Asesmen Utama (Format ANBK)</CardTitle>
               <p className="text-slate-600">{subject?.name}</p>
             </CardHeader>
             <CardContent className="space-y-6">
+              {/* ANBK Format Notice */}
+              <div className="p-4 bg-indigo-50 border border-indigo-200 rounded-lg">
+                <div className="flex items-start gap-3">
+                  <FileText className="w-5 h-5 text-indigo-600 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-medium text-indigo-800">Format ANBK (Asesmen Nasional)</p>
+                    <p className="text-sm text-indigo-700 mt-1">
+                      Soal disajikan dengan <strong>stimulus</strong> (teks, tabel, atau diagram) yang diikuti beberapa pertanyaan terkait.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
               {/* Eligibility Check */}
               {!canStart ? (
                 <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
@@ -322,7 +402,7 @@ const AssessmentPage = () => {
   // Assessment Phase
   if (phase === 'assessment') {
     return (
-      <div className="assessment-fullscreen bg-white" data-testid="assessment-active">
+      <div className="assessment-fullscreen bg-slate-50 min-h-screen" data-testid="assessment-active">
         {/* Top Bar */}
         <div className="sticky top-0 bg-white border-b border-slate-200 shadow-sm z-10">
           <div className="container-app py-3">
@@ -332,8 +412,11 @@ const AssessmentPage = () => {
                   {subject?.name}
                 </Badge>
                 <span className="text-sm text-slate-600">
-                  Soal {currentIndex + 1} dari {questions.length}
+                  Soal {globalIndex + 1} dari {questions.length}
                 </span>
+                <Badge className="bg-amber-100 text-amber-700">
+                  Stimulus {currentGroupIndex + 1}/{stimulusGroups.length}
+                </Badge>
               </div>
               <div className="flex items-center gap-4">
                 <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full ${
@@ -348,112 +431,133 @@ const AssessmentPage = () => {
               </div>
             </div>
             <Progress 
-              value={(currentIndex + 1) / questions.length * 100} 
+              value={(globalIndex + 1) / questions.length * 100} 
               className="h-1 mt-3" 
             />
           </div>
         </div>
 
-        {/* Question */}
-        <div className="container-app py-8">
-          <Card className="max-w-3xl mx-auto">
-            <CardHeader>
-              <div className="flex items-center justify-between mb-4">
-                <Badge variant="outline" className={
-                  currentQuestion?.question_type === 'literacy' 
-                    ? 'border-indigo-200 text-indigo-700' 
-                    : 'border-emerald-200 text-emerald-700'
-                }>
-                  {currentQuestion?.question_type === 'literacy' ? 'Literasi' : 'Numerasi'}
-                </Badge>
-                <span className="text-sm text-slate-500">Topik: {currentQuestion?.topic}</span>
-              </div>
-              <CardTitle className="text-lg leading-relaxed">
-                {currentQuestion?.question_text}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <RadioGroup
-                value={answers[currentIndex]?.toString()}
-                onValueChange={(value) => setAnswers(prev => ({
-                  ...prev,
-                  [currentIndex]: parseInt(value)
-                }))}
-              >
-                {currentQuestion?.options.map((option, index) => (
-                  <div 
-                    key={index}
-                    className={`flex items-center space-x-3 p-4 rounded-lg border transition-all cursor-pointer ${
-                      answers[currentIndex] === index 
-                        ? 'border-indigo-500 bg-indigo-50' 
-                        : 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    <RadioGroupItem value={index.toString()} id={`option-${index}`} />
-                    <Label htmlFor={`option-${index}`} className="flex-1 cursor-pointer text-slate-700">
-                      {option}
-                    </Label>
+        {/* Content */}
+        <div className="container-app py-6">
+          <div className="max-w-4xl mx-auto">
+            {/* ANBK Stimulus Display */}
+            {currentGroup?.stimulus && (
+              <ANBKStimulus 
+                stimulus={currentGroup.stimulus} 
+                stimulusType={currentGroup.stimulus_type}
+              />
+            )}
+
+            {/* Question Card */}
+            <Card className="border-0 shadow-lg">
+              <CardHeader className="bg-white rounded-t-lg">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline" className={
+                      currentQuestion?.question_type === 'literacy' 
+                        ? 'border-indigo-200 text-indigo-700' 
+                        : 'border-emerald-200 text-emerald-700'
+                    }>
+                      {currentQuestion?.question_type === 'literacy' ? 'Literasi' : 'Numerasi'}
+                    </Badge>
+                    <Badge variant="outline" className="border-slate-200 text-slate-600">
+                      {currentQuestion?.cognitive_level === 'menemukan_informasi' ? 'Menemukan Informasi' :
+                       currentQuestion?.cognitive_level === 'interpretasi' ? 'Interpretasi' : 'Evaluasi'}
+                    </Badge>
                   </div>
+                  <span className="text-sm text-slate-500">
+                    Pertanyaan {currentQuestionInGroup + 1} dari {currentGroup?.questions?.length} (Stimulus ini)
+                  </span>
+                </div>
+                <CardTitle className="text-lg leading-relaxed" data-testid="question-text">
+                  {currentQuestion?.question_text}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4 bg-white rounded-b-lg">
+                <RadioGroup
+                  value={answers[currentQuestion?.id]?.toString()}
+                  onValueChange={(value) => setAnswers(prev => ({
+                    ...prev,
+                    [currentQuestion?.id]: parseInt(value)
+                  }))}
+                >
+                  {currentQuestion?.options?.map((option, index) => (
+                    <div 
+                      key={index}
+                      className={`flex items-center space-x-3 p-4 rounded-lg border transition-all cursor-pointer ${
+                        answers[currentQuestion?.id] === index 
+                          ? 'border-indigo-500 bg-indigo-50' 
+                          : 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50'
+                      }`}
+                      data-testid={`option-${index}`}
+                    >
+                      <RadioGroupItem value={index.toString()} id={`option-${index}`} />
+                      <Label htmlFor={`option-${index}`} className="flex-1 cursor-pointer text-slate-700">
+                        {option}
+                      </Label>
+                    </div>
+                  ))}
+                </RadioGroup>
+
+                {/* Navigation */}
+                <div className="flex justify-between pt-6">
+                  <Button
+                    variant="outline"
+                    onClick={goToPrevious}
+                    disabled={isFirstQuestion()}
+                    data-testid="prev-question-button"
+                  >
+                    <ArrowLeft className="w-4 h-4 mr-2" />
+                    Sebelumnya
+                  </Button>
+                  
+                  {!isLastQuestion() ? (
+                    <Button
+                      onClick={goToNext}
+                      className="btn-primary"
+                      data-testid="next-question-button"
+                    >
+                      Selanjutnya
+                      <ArrowRight className="w-4 h-4 ml-2" />
+                    </Button>
+                  ) : (
+                    <Button
+                      onClick={submitAssessment}
+                      disabled={submitting}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                      data-testid="submit-assessment-button"
+                    >
+                      {submitting ? (
+                        <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                      ) : null}
+                      Selesai & Kirim
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Question Navigator */}
+            <div className="mt-6 bg-white rounded-lg p-4 shadow">
+              <p className="text-sm text-slate-600 mb-3 font-medium">Navigasi Soal:</p>
+              <div className="flex flex-wrap gap-2">
+                {questions.map((q, index) => (
+                  <button
+                    key={index}
+                    onClick={() => goToQuestion(index)}
+                    className={`w-10 h-10 rounded-lg text-sm font-medium transition-all ${
+                      index === globalIndex
+                        ? 'bg-indigo-600 text-white'
+                        : answers[q.id] !== undefined
+                        ? 'bg-emerald-100 text-emerald-700 border border-emerald-300'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                    data-testid={`nav-question-${index + 1}`}
+                  >
+                    {index + 1}
+                  </button>
                 ))}
-              </RadioGroup>
-
-              {/* Navigation */}
-              <div className="flex justify-between pt-6">
-                <Button
-                  variant="outline"
-                  onClick={() => setCurrentIndex(prev => Math.max(0, prev - 1))}
-                  disabled={currentIndex === 0}
-                  data-testid="prev-question-button"
-                >
-                  <ArrowLeft className="w-4 h-4 mr-2" />
-                  Sebelumnya
-                </Button>
-                
-                {currentIndex < questions.length - 1 ? (
-                  <Button
-                    onClick={() => setCurrentIndex(prev => prev + 1)}
-                    className="btn-primary"
-                    data-testid="next-question-button"
-                  >
-                    Selanjutnya
-                    <ArrowRight className="w-4 h-4 ml-2" />
-                  </Button>
-                ) : (
-                  <Button
-                    onClick={submitAssessment}
-                    disabled={submitting}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                    data-testid="submit-assessment-button"
-                  >
-                    {submitting ? (
-                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                    ) : null}
-                    Selesai & Kirim
-                  </Button>
-                )}
               </div>
-            </CardContent>
-          </Card>
-
-          {/* Question Navigator */}
-          <div className="max-w-3xl mx-auto mt-6">
-            <p className="text-sm text-slate-600 mb-3">Navigasi Soal:</p>
-            <div className="flex flex-wrap gap-2">
-              {questions.map((_, index) => (
-                <button
-                  key={index}
-                  onClick={() => setCurrentIndex(index)}
-                  className={`w-10 h-10 rounded-lg text-sm font-medium transition-all ${
-                    currentIndex === index
-                      ? 'bg-indigo-600 text-white'
-                      : answers[index] !== undefined
-                      ? 'bg-emerald-100 text-emerald-700 border border-emerald-300'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {index + 1}
-                </button>
-              ))}
             </div>
           </div>
         </div>
@@ -543,6 +647,7 @@ const AssessmentPage = () => {
               {/* Summary */}
               <div className="text-center text-sm text-slate-600">
                 <p>Jawaban benar: {result?.correct || 0} dari {result?.total || 0} soal</p>
+                <p className="text-indigo-600 font-medium mt-1">+{result?.xp_gained || 0} XP diperoleh!</p>
               </div>
 
               {/* Actions */}
