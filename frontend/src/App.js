@@ -7,9 +7,11 @@ import ChatbotPage from "./pages/student/ChatbotPage";
 import PracticePage from "./pages/student/PracticePage";
 import AssessmentPage from "./pages/student/AssessmentPage";
 import StudentResultsPage from "./pages/student/StudentResultsPage";
+import GamificationPage from "./pages/student/GamificationPage";
 import TeacherDashboard from "./pages/teacher/TeacherDashboard";
 import TeacherContentPage from "./pages/teacher/TeacherContentPage";
 import AdminDashboard from "./pages/admin/AdminDashboard";
+import ParentDashboard from "./pages/parent/ParentDashboard";
 import "./App.css";
 
 // Protected Route Component
@@ -58,6 +60,7 @@ const HomeRedirect = () => {
   if (user.role === "student") return <Navigate to="/student" replace />;
   if (user.role === "teacher") return <Navigate to="/teacher" replace />;
   if (user.role === "admin") return <Navigate to="/admin" replace />;
+  if (user.role === "parent") return <Navigate to="/parent" replace />;
   
   return <Navigate to="/login" replace />;
 };
@@ -111,6 +114,24 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={["student"]}>
                 <StudentResultsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/student/gamification"
+            element={
+              <ProtectedRoute allowedRoles={["student"]}>
+                <GamificationPage />
+              </ProtectedRoute>
+            }
+          />
+          
+          {/* Parent Routes */}
+          <Route
+            path="/parent"
+            element={
+              <ProtectedRoute allowedRoles={["parent"]}>
+                <ParentDashboard />
               </ProtectedRoute>
             }
           />
