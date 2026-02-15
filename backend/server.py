@@ -1315,7 +1315,7 @@ async def get_admin_stats(current_user: dict = Depends(get_current_user)):
 
 @api_router.post("/seed")
 async def seed_database():
-    """Seed database with initial data for demo"""
+    """Seed database with ANBK-style questions"""
     
     existing = await db.subjects.find_one({})
     if existing:
@@ -1327,27 +1327,472 @@ async def seed_database():
             id="subject-ipa",
             name="IPA SMP",
             code="IPA",
-            description="Ilmu Pengetahuan Alam untuk SMP Kelas 7"
+            description="Literasi Sains - Asesmen Nasional Berbasis Komputer"
         ),
         SubjectModel(
             id="subject-informatika",
             name="Informatika",
             code="INF",
-            description="Informatika Fase D Kurikulum Merdeka"
+            description="Informatika Fase D - Computational Thinking & Digital Literacy"
         )
     ]
     
     for subject in subjects:
         await db.subjects.insert_one(subject.model_dump())
     
-    # ===================== IPA QUESTIONS =====================
-    ipa_questions = [
-        # EKOSISTEM - Literacy
-        Question(id=str(uuid.uuid4()), subject_id="subject-ipa", topic="Ekosistem",
-            question_text="Berdasarkan teks: 'Dalam ekosistem hutan, tumbuhan hijau menghasilkan makanan melalui fotosintesis. Hewan herbivora memakan tumbuhan, dan hewan karnivora memakan herbivora.' Manakah pernyataan yang BENAR?",
-            options=["Karnivora adalah produsen", "Tumbuhan hijau konsumen primer", "Herbivora memakan karnivora", "Tumbuhan hijau adalah produsen"],
-            correct_answer=3, explanation="Tumbuhan hijau yang melakukan fotosintesis disebut produsen karena menghasilkan makanan sendiri.",
-            difficulty="easy", question_type="literacy", created_by="system"),
+    # ===================== ANBK IPA QUESTIONS (with Stimulus) =====================
+    ipa_questions = []
+    
+    # STIMULUS 1: Ekosistem Mangrove
+    stimulus_1 = """BACALAH TEKS BERIKUT!
+
+Ekosistem Mangrove di Pesisir Balikpapan
+
+Hutan mangrove merupakan ekosistem yang unik karena tumbuh di daerah pasang surut air laut. Di pesisir Balikpapan, terdapat sekitar 1.200 hektar hutan mangrove yang berfungsi sebagai:
+1. Pelindung pantai dari abrasi
+2. Tempat berkembang biak ikan dan udang
+3. Penyerap karbon dioksida
+4. Habitat berbagai jenis burung
+
+Data menunjukkan bahwa dalam 10 tahun terakhir, luas hutan mangrove di Balikpapan berkurang 15% akibat pembangunan dan pencemaran. Pemerintah kota telah menetapkan kawasan konservasi mangrove seluas 500 hektar untuk dilindungi."""
+    
+    ipa_questions.extend([
+        {"subject_id": "subject-ipa", "topic": "Ekosistem", "stimulus": stimulus_1, "stimulus_id": "stim-ipa-1",
+            "question_text": "Berdasarkan teks, fungsi utama hutan mangrove yang berkaitan dengan perubahan iklim adalah...",
+            "options": ["Pelindung pantai dari abrasi", "Tempat berkembang biak ikan", "Penyerap karbon dioksida", "Habitat berbagai jenis burung"],
+            "correct_answer": 2, "explanation": "Penyerapan karbon dioksida berkaitan langsung dengan perubahan iklim karena CO2 adalah gas rumah kaca.",
+            "difficulty": "medium", "question_type": "literacy", "cognitive_level": "interpretasi", "created_by": "system"},
+        {"subject_id": "subject-ipa", "topic": "Ekosistem", "stimulus": stimulus_1, "stimulus_id": "stim-ipa-1",
+            "question_text": "Jika luas awal hutan mangrove adalah 1.200 hektar dan berkurang 15%, maka luas yang tersisa adalah...",
+            "options": ["1.020 hektar", "1.080 hektar", "1.050 hektar", "1.000 hektar"],
+            "correct_answer": 0, "explanation": "1.200 - (15% × 1.200) = 1.200 - 180 = 1.020 hektar",
+            "difficulty": "easy", "question_type": "numeracy", "cognitive_level": "menemukan_informasi", "created_by": "system"},
+        {"subject_id": "subject-ipa", "topic": "Ekosistem", "stimulus": stimulus_1, "stimulus_id": "stim-ipa-1",
+            "question_text": "Berapa persen dari total luas mangrove yang ditetapkan sebagai kawasan konservasi?",
+            "options": ["Sekitar 42%", "Sekitar 50%", "Sekitar 35%", "Sekitar 25%"],
+            "correct_answer": 0, "explanation": "500/1.200 × 100% = 41,67% ≈ 42%",
+            "difficulty": "medium", "question_type": "numeracy", "cognitive_level": "interpretasi", "created_by": "system"},
+    ])
+    
+    # STIMULUS 2: Tabel Sampah
+    stimulus_2 = """PERHATIKAN TABEL BERIKUT!
+
+Data Produksi Sampah Harian di Kota Balikpapan (dalam ton)
+
+| Jenis Sampah    | 2022  | 2023  | 2024  |
+|-----------------|-------|-------|-------|
+| Organik         | 280   | 295   | 310   |
+| Plastik         | 120   | 135   | 150   |
+| Kertas          | 80    | 75    | 70    |
+| Logam           | 40    | 42    | 45    |
+| Lainnya         | 80    | 88    | 95    |
+| TOTAL           | 600   | 635   | 670   |
+
+Keterangan: Data dari Dinas Lingkungan Hidup Kota Balikpapan"""
+    
+    ipa_questions.extend([
+        {"subject_id": "subject-ipa", "topic": "Lingkungan", "stimulus": stimulus_2, "stimulus_id": "stim-ipa-2",
+            "question_text": "Berdasarkan tabel, jenis sampah yang mengalami penurunan setiap tahun adalah...",
+            "options": ["Organik", "Plastik", "Kertas", "Logam"],
+            "correct_answer": 2, "explanation": "Sampah kertas menurun dari 80 (2022) → 75 (2023) → 70 (2024)",
+            "difficulty": "easy", "question_type": "literacy", "cognitive_level": "menemukan_informasi", "created_by": "system"},
+        {"subject_id": "subject-ipa", "topic": "Lingkungan", "stimulus": stimulus_2, "stimulus_id": "stim-ipa-2",
+            "question_text": "Persentase sampah plastik terhadap total sampah pada tahun 2024 adalah...",
+            "options": ["Sekitar 18%", "Sekitar 22%", "Sekitar 25%", "Sekitar 15%"],
+            "correct_answer": 1, "explanation": "150/670 × 100% = 22,38% ≈ 22%",
+            "difficulty": "medium", "question_type": "numeracy", "cognitive_level": "interpretasi", "created_by": "system"},
+        {"subject_id": "subject-ipa", "topic": "Lingkungan", "stimulus": stimulus_2, "stimulus_id": "stim-ipa-2",
+            "question_text": "Jika tren kenaikan sampah total berlanjut, prediksi total sampah tahun 2025 adalah sekitar...",
+            "options": ["700 ton", "705 ton", "690 ton", "720 ton"],
+            "correct_answer": 1, "explanation": "Kenaikan rata-rata 35 ton/tahun. Prediksi 2025: 670 + 35 = 705 ton",
+            "difficulty": "hard", "question_type": "numeracy", "cognitive_level": "evaluasi", "created_by": "system"},
+        {"subject_id": "subject-ipa", "topic": "Lingkungan", "stimulus": stimulus_2, "stimulus_id": "stim-ipa-2",
+            "question_text": "Kesimpulan yang TEPAT berdasarkan data tabel adalah...",
+            "options": ["Kesadaran mendaur ulang kertas meningkat", "Penggunaan plastik menurun drastis", "Total sampah cenderung menurun", "Sampah logam terbanyak"],
+            "correct_answer": 0, "explanation": "Penurunan sampah kertas menunjukkan peningkatan daur ulang kertas.",
+            "difficulty": "hard", "question_type": "literacy", "cognitive_level": "evaluasi", "created_by": "system"},
+    ])
+    
+    # STIMULUS 3: Percobaan Amilum
+    stimulus_3 = """BACALAH TEKS PROSEDUR BERIKUT!
+
+Percobaan: Menguji Kandungan Amilum pada Makanan
+
+Tujuan: Mengetahui keberadaan amilum (pati) dalam berbagai jenis makanan
+
+Alat dan Bahan: Larutan iodin, pipet tetes, piring plastik
+Sampel: nasi, roti, apel, telur rebus, kentang
+
+Hasil Percobaan:
+| Sampel      | Perubahan Warna    |
+|-------------|-------------------|
+| Nasi        | Biru kehitaman    |
+| Roti        | Biru kehitaman    |
+| Apel        | Tidak berubah     |
+| Telur rebus | Tidak berubah     |
+| Kentang     | Biru kehitaman    |
+
+Keterangan: Warna biru kehitaman = mengandung amilum"""
+    
+    ipa_questions.extend([
+        {"subject_id": "subject-ipa", "topic": "Zat dan Materi", "stimulus": stimulus_3, "stimulus_id": "stim-ipa-3",
+            "question_text": "Berdasarkan hasil percobaan, makanan yang TIDAK mengandung amilum adalah...",
+            "options": ["Nasi dan roti", "Apel dan telur rebus", "Kentang dan nasi", "Roti dan kentang"],
+            "correct_answer": 1, "explanation": "Apel dan telur tidak berubah warna = tidak mengandung amilum.",
+            "difficulty": "easy", "question_type": "literacy", "cognitive_level": "menemukan_informasi", "created_by": "system"},
+        {"subject_id": "subject-ipa", "topic": "Zat dan Materi", "stimulus": stimulus_3, "stimulus_id": "stim-ipa-3",
+            "question_text": "Mengapa larutan iodin digunakan dalam percobaan ini?",
+            "options": ["Untuk membunuh bakteri", "Sebagai indikator amilum", "Untuk mengawetkan", "Sebagai penambah rasa"],
+            "correct_answer": 1, "explanation": "Iodin adalah indikator yang bereaksi dengan amilum menghasilkan warna biru kehitaman.",
+            "difficulty": "medium", "question_type": "literacy", "cognitive_level": "interpretasi", "created_by": "system"},
+        {"subject_id": "subject-ipa", "topic": "Zat dan Materi", "stimulus": stimulus_3, "stimulus_id": "stim-ipa-3",
+            "question_text": "Jika dilakukan percobaan pada singkong, prediksi hasil yang akan diperoleh adalah...",
+            "options": ["Tidak berubah karena umbi", "Biru kehitaman karena mengandung amilum", "Merah karena protein", "Kuning karena lemak"],
+            "correct_answer": 1, "explanation": "Singkong mengandung amilum seperti kentang, akan berwarna biru kehitaman.",
+            "difficulty": "hard", "question_type": "literacy", "cognitive_level": "evaluasi", "created_by": "system"},
+    ])
+    
+    # STIMULUS 4: Sistem Pencernaan
+    stimulus_4 = """PERHATIKAN INFORMASI BERIKUT!
+
+Perjalanan Makanan dalam Sistem Pencernaan Manusia
+
+[MULUT] → 30 detik - Makanan dikunyah, enzim amilase
+[KERONGKONGAN] → 10 detik - Gerak peristaltik
+[LAMBUNG] → 2-4 jam - Asam lambung, enzim pepsin
+[USUS HALUS] → 3-5 jam - Penyerapan nutrisi
+[USUS BESAR] → 12-36 jam - Penyerapan air, pembentukan feses
+
+Total waktu pencernaan: 18-40 jam"""
+    
+    ipa_questions.extend([
+        {"subject_id": "subject-ipa", "topic": "Sistem Organ", "stimulus": stimulus_4, "stimulus_id": "stim-ipa-4",
+            "question_text": "Organ pencernaan yang membutuhkan waktu paling lama adalah...",
+            "options": ["Mulut", "Lambung", "Usus halus", "Usus besar"],
+            "correct_answer": 3, "explanation": "Usus besar membutuhkan 12-36 jam, paling lama.",
+            "difficulty": "easy", "question_type": "literacy", "cognitive_level": "menemukan_informasi", "created_by": "system"},
+        {"subject_id": "subject-ipa", "topic": "Sistem Organ", "stimulus": stimulus_4, "stimulus_id": "stim-ipa-4",
+            "question_text": "Enzim amilase di mulut berfungsi untuk mencerna...",
+            "options": ["Protein → asam amino", "Lemak → asam lemak", "Amilum → maltosa", "Vitamin → energi"],
+            "correct_answer": 2, "explanation": "Enzim amilase mengubah amilum (pati) menjadi maltosa (gula).",
+            "difficulty": "medium", "question_type": "literacy", "cognitive_level": "interpretasi", "created_by": "system"},
+        {"subject_id": "subject-ipa", "topic": "Sistem Organ", "stimulus": stimulus_4, "stimulus_id": "stim-ipa-4",
+            "question_text": "Jika makan pukul 12.00, sisa makanan kemungkinan dikeluarkan pada...",
+            "options": ["Pukul 18.00 hari sama", "Pukul 06.00 keesokan hari", "Pukul 12.00 keesokan hari", "Pukul 18.00 dua hari kemudian"],
+            "correct_answer": 1, "explanation": "Waktu 18 jam → 12.00 + 18 jam = 06.00 keesokan hari.",
+            "difficulty": "hard", "question_type": "numeracy", "cognitive_level": "evaluasi", "created_by": "system"},
+    ])
+    
+    # STIMULUS 5: Data Penduduk
+    stimulus_5 = """PERHATIKAN DATA BERIKUT!
+
+Data Jumlah Penduduk Kecamatan Balikpapan Selatan
+
+Tahun 2020: 85.000 jiwa
+Tahun 2021: 88.000 jiwa
+Tahun 2022: 91.500 jiwa
+Tahun 2023: 95.000 jiwa
+Tahun 2024: 99.000 jiwa
+
+Luas wilayah: 50 km²
+Target kepadatan maksimal: 2.500 jiwa/km²"""
+    
+    ipa_questions.extend([
+        {"subject_id": "subject-ipa", "topic": "Pengukuran", "stimulus": stimulus_5, "stimulus_id": "stim-ipa-5",
+            "question_text": "Rata-rata pertambahan penduduk per tahun dari 2020-2024 adalah...",
+            "options": ["3.000 jiwa", "3.500 jiwa", "4.000 jiwa", "4.500 jiwa"],
+            "correct_answer": 1, "explanation": "Pertambahan = 99.000 - 85.000 = 14.000 dalam 4 tahun = 3.500/tahun",
+            "difficulty": "medium", "question_type": "numeracy", "cognitive_level": "interpretasi", "created_by": "system"},
+        {"subject_id": "subject-ipa", "topic": "Pengukuran", "stimulus": stimulus_5, "stimulus_id": "stim-ipa-5",
+            "question_text": "Kepadatan penduduk pada tahun 2024 adalah...",
+            "options": ["1.780 jiwa/km²", "1.880 jiwa/km²", "1.980 jiwa/km²", "2.080 jiwa/km²"],
+            "correct_answer": 2, "explanation": "Kepadatan = 99.000/50 = 1.980 jiwa/km²",
+            "difficulty": "easy", "question_type": "numeracy", "cognitive_level": "menemukan_informasi", "created_by": "system"},
+    ])
+    
+    # ===================== ANBK INFORMATIKA QUESTIONS =====================
+    inf_questions = []
+    
+    # STIMULUS INF 1: Flowchart
+    stimulus_inf_1 = """PERHATIKAN FLOWCHART BERIKUT!
+
+[MULAI]
+    ↓
+[Input: bilangan A]
+    ↓
+[Apakah A > 0?] ─── TIDAK ──→ [Cetak "NEGATIF atau NOL"]
+    │                                    ↓
+   YA                              [SELESAI]
+    ↓
+[Apakah A mod 2 = 0?] ─── TIDAK ──→ [Cetak "POSITIF GANJIL"]
+    │                                         ↓
+   YA                                   [SELESAI]
+    ↓
+[Cetak "POSITIF GENAP"]
+    ↓
+[SELESAI]
+
+Keterangan: mod = sisa pembagian"""
+    
+    inf_questions.extend([
+        {"subject_id": "subject-informatika", "topic": "Algoritma", "stimulus": stimulus_inf_1, "stimulus_id": "stim-inf-1",
+            "question_text": "Jika input A = 7, output yang dihasilkan adalah...",
+            "options": ["NEGATIF atau NOL", "POSITIF GENAP", "POSITIF GANJIL", "Tidak ada output"],
+            "correct_answer": 2, "explanation": "7 > 0 (YA), 7 mod 2 = 1 ≠ 0 (TIDAK), output 'POSITIF GANJIL'",
+            "difficulty": "easy", "question_type": "literacy", "cognitive_level": "menemukan_informasi", "created_by": "system"},
+        {"subject_id": "subject-informatika", "topic": "Algoritma", "stimulus": stimulus_inf_1, "stimulus_id": "stim-inf-1",
+            "question_text": "Input yang menghasilkan output 'POSITIF GENAP' adalah...",
+            "options": ["-4", "0", "12", "15"],
+            "correct_answer": 2, "explanation": "12 > 0 (YA), 12 mod 2 = 0 (YA), output 'POSITIF GENAP'",
+            "difficulty": "medium", "question_type": "literacy", "cognitive_level": "interpretasi", "created_by": "system"},
+        {"subject_id": "subject-informatika", "topic": "Algoritma", "stimulus": stimulus_inf_1, "stimulus_id": "stim-inf-1",
+            "question_text": "Flowchart di atas merupakan contoh struktur...",
+            "options": ["Sekuensial saja", "Percabangan bertingkat", "Perulangan", "Rekursi"],
+            "correct_answer": 1, "explanation": "Ada dua kondisi (percabangan) yang bertingkat/nested.",
+            "difficulty": "medium", "question_type": "literacy", "cognitive_level": "interpretasi", "created_by": "system"},
+    ])
+    
+    # STIMULUS INF 2: Sistem Bilangan
+    stimulus_inf_2 = """PERHATIKAN TABEL KONVERSI BERIKUT!
+
+Konversi Bilangan Desimal ke Biner
+
+| Desimal | Biner    |
+|---------|----------|
+| 0       | 0        |
+| 1       | 1        |
+| 2       | 10       |
+| 3       | 11       |
+| 4       | 100      |
+| 5       | 101      |
+| 6       | 110      |
+| 7       | 111      |
+| 8       | 1000     |
+
+Rumus: Membagi berulang dengan 2, ambil sisa dari bawah ke atas."""
+    
+    inf_questions.extend([
+        {"subject_id": "subject-informatika", "topic": "Sistem Digital", "stimulus": stimulus_inf_2, "stimulus_id": "stim-inf-2",
+            "question_text": "Bilangan biner dari desimal 10 adalah...",
+            "options": ["1001", "1010", "1011", "1100"],
+            "correct_answer": 1, "explanation": "10 = 8+2 = 1010 dalam biner",
+            "difficulty": "easy", "question_type": "numeracy", "cognitive_level": "menemukan_informasi", "created_by": "system"},
+        {"subject_id": "subject-informatika", "topic": "Sistem Digital", "stimulus": stimulus_inf_2, "stimulus_id": "stim-inf-2",
+            "question_text": "Hasil penjumlahan biner 101 + 11 adalah...",
+            "options": ["1000", "1001", "1010", "1100"],
+            "correct_answer": 0, "explanation": "101 (5) + 11 (3) = 1000 (8)",
+            "difficulty": "medium", "question_type": "numeracy", "cognitive_level": "interpretasi", "created_by": "system"},
+        {"subject_id": "subject-informatika", "topic": "Sistem Digital", "stimulus": stimulus_inf_2, "stimulus_id": "stim-inf-2",
+            "question_text": "Berapa bit untuk merepresentasikan desimal 100?",
+            "options": ["6 bit", "7 bit", "8 bit", "9 bit"],
+            "correct_answer": 1, "explanation": "100 dalam biner = 1100100 (7 digit/bit)",
+            "difficulty": "hard", "question_type": "numeracy", "cognitive_level": "evaluasi", "created_by": "system"},
+    ])
+    
+    # STIMULUS INF 3: Media Sosial
+    stimulus_inf_3 = """PERHATIKAN HASIL SURVEI BERIKUT!
+
+Survei Penggunaan Media Sosial 200 Siswa SMP
+
+| Platform    | Pengguna | Rata-rata Waktu/Hari |
+|-------------|----------|---------------------|
+| Instagram   | 156      | 2,5 jam             |
+| TikTok      | 180      | 3,2 jam             |
+| YouTube     | 172      | 2,8 jam             |
+| WhatsApp    | 195      | 1,5 jam             |
+| Twitter/X   | 45       | 0,8 jam             |
+
+Catatan: Satu siswa bisa menggunakan lebih dari satu platform"""
+    
+    inf_questions.extend([
+        {"subject_id": "subject-informatika", "topic": "Data Analysis", "stimulus": stimulus_inf_3, "stimulus_id": "stim-inf-3",
+            "question_text": "Platform dengan persentase pengguna tertinggi adalah...",
+            "options": ["Instagram", "TikTok", "YouTube", "WhatsApp"],
+            "correct_answer": 3, "explanation": "WhatsApp = 195/200 = 97,5% (tertinggi)",
+            "difficulty": "easy", "question_type": "numeracy", "cognitive_level": "menemukan_informasi", "created_by": "system"},
+        {"subject_id": "subject-informatika", "topic": "Data Analysis", "stimulus": stimulus_inf_3, "stimulus_id": "stim-inf-3",
+            "question_text": "Total waktu penggunaan TikTok semua pengguna per hari adalah...",
+            "options": ["540 jam", "576 jam", "612 jam", "640 jam"],
+            "correct_answer": 1, "explanation": "180 pengguna × 3,2 jam = 576 jam",
+            "difficulty": "medium", "question_type": "numeracy", "cognitive_level": "interpretasi", "created_by": "system"},
+        {"subject_id": "subject-informatika", "topic": "Data Analysis", "stimulus": stimulus_inf_3, "stimulus_id": "stim-inf-3",
+            "question_text": "Kesimpulan yang paling tepat adalah...",
+            "options": ["Semua siswa pakai minimal 3 platform", "TikTok paling menyita waktu", "Twitter/X tidak populer di SMP", "WhatsApp untuk hiburan"],
+            "correct_answer": 2, "explanation": "Twitter/X hanya 22,5% dengan waktu terendah.",
+            "difficulty": "hard", "question_type": "literacy", "cognitive_level": "evaluasi", "created_by": "system"},
+    ])
+    
+    # STIMULUS INF 4: Computational Thinking
+    stimulus_inf_4 = """PERHATIKAN KASUS BERIKUT!
+
+Masalah: Mencari Jalan Terpendek ke Sekolah
+
+Rute yang tersedia dari rumah Dani ke sekolah:
+- Rute A: Jalan Utama (2,5 km) - macet pagi (+15 menit)
+- Rute B: Gang → Pasar (2,8 km) - pasar ramai (+10 menit)
+- Rute C: Taman Kota (2,3 km) - hanya sepeda/jalan kaki
+- Rute D: Perumahan (2,6 km) - selalu lancar
+
+Kecepatan: Motor 30 km/jam, Sepeda 15 km/jam"""
+    
+    inf_questions.extend([
+        {"subject_id": "subject-informatika", "topic": "Computational Thinking", "stimulus": stimulus_inf_4, "stimulus_id": "stim-inf-4",
+            "question_text": "Jika Dani naik sepeda, rute tercepat adalah...",
+            "options": ["Rute A", "Rute B", "Rute C", "Rute D"],
+            "correct_answer": 2, "explanation": "Rute C (2,3 km) paling pendek = 2,3/15 × 60 = 9,2 menit",
+            "difficulty": "medium", "question_type": "numeracy", "cognitive_level": "interpretasi", "created_by": "system"},
+        {"subject_id": "subject-informatika", "topic": "Computational Thinking", "stimulus": stimulus_inf_4, "stimulus_id": "stim-inf-4",
+            "question_text": "Jika naik motor pagi hari, rute paling efisien adalah...",
+            "options": ["Rute A", "Rute B", "Rute C", "Rute D"],
+            "correct_answer": 3, "explanation": "Motor tidak bisa Rute C. Rute D (5,2 menit) paling cepat.",
+            "difficulty": "hard", "question_type": "numeracy", "cognitive_level": "evaluasi", "created_by": "system"},
+        {"subject_id": "subject-informatika", "topic": "Computational Thinking", "stimulus": stimulus_inf_4, "stimulus_id": "stim-inf-4",
+            "question_text": "Langkah berpikir komputasional yang dilakukan adalah...",
+            "options": ["Abstraksi", "Dekomposisi", "Pengenalan pola", "Algoritma"],
+            "correct_answer": 0, "explanation": "Abstraksi: fokus pada jarak dan waktu, abaikan detail tidak relevan.",
+            "difficulty": "medium", "question_type": "literacy", "cognitive_level": "interpretasi", "created_by": "system"},
+    ])
+    
+    # STIMULUS INF 5: Keamanan Digital
+    stimulus_inf_5 = """BACALAH KASUS BERIKUT!
+
+Kasus Keamanan Digital
+
+Rina menerima pesan WhatsApp dari nomor tidak dikenal:
+
+"Selamat! Nomor Anda terpilih mendapat hadiah Rp 10.000.000 dari program TELKOMSEL PEDULI. Untuk klaim hadiah, klik link berikut dan masukkan:
+- Nomor KTP
+- Nomor rekening bank
+- PIN ATM
+Link: http://telk0msel-hadiah.xyz/klaim"
+
+Ciri pesan mencurigakan:
+1. Pengirim tidak dikenal
+2. Menjanjikan hadiah besar tanpa konteks
+3. Meminta data pribadi sensitif
+4. Link mencurigakan (domain .xyz, ejaan salah)"""
+    
+    inf_questions.extend([
+        {"subject_id": "subject-informatika", "topic": "Digital Citizenship", "stimulus": stimulus_inf_5, "stimulus_id": "stim-inf-5",
+            "question_text": "Tindakan yang PALING TEPAT dilakukan Rina adalah...",
+            "options": ["Klik link untuk memastikan", "Balas menanyakan detail", "Abaikan dan blokir nomor", "Bagikan ke grup"],
+            "correct_answer": 2, "explanation": "Pesan mencurigakan diabaikan dan nomor diblokir.",
+            "difficulty": "easy", "question_type": "literacy", "cognitive_level": "evaluasi", "created_by": "system"},
+        {"subject_id": "subject-informatika", "topic": "Digital Citizenship", "stimulus": stimulus_inf_5, "stimulus_id": "stim-inf-5",
+            "question_text": "Jenis kejahatan siber pada kasus ini adalah...",
+            "options": ["Hacking", "Phishing", "Malware", "DDoS Attack"],
+            "correct_answer": 1, "explanation": "Phishing = penipuan untuk mencuri data dengan menyamar.",
+            "difficulty": "medium", "question_type": "literacy", "cognitive_level": "menemukan_informasi", "created_by": "system"},
+        {"subject_id": "subject-informatika", "topic": "Digital Citizenship", "stimulus": stimulus_inf_5, "stimulus_id": "stim-inf-5",
+            "question_text": "Ciri link palsu pada kasus ini adalah...",
+            "options": ["Protokol http", "Domain .xyz dan ejaan 'telk0msel'", "Link terlalu panjang", "Tidak ada logo"],
+            "correct_answer": 1, "explanation": "Domain .xyz bukan resmi dan 'telk0msel' dengan angka 0 = penipuan.",
+            "difficulty": "medium", "question_type": "literacy", "cognitive_level": "interpretasi", "created_by": "system"},
+    ])
+    
+    # STIMULUS INF 6: Statistik Nilai
+    stimulus_inf_6 = """PERHATIKAN DATA BERIKUT!
+
+Nilai Ulangan Harian IPA 30 Siswa Kelas 7B (sudah diurutkan):
+45, 50, 55, 55, 60, 60, 60, 65, 65, 65,
+65, 70, 70, 70, 70, 75, 75, 75, 75, 75,
+80, 80, 80, 85, 85, 85, 90, 90, 95, 100
+
+KKM (Kriteria Ketuntasan Minimal): 70"""
+    
+    inf_questions.extend([
+        {"subject_id": "subject-informatika", "topic": "Data Analysis", "stimulus": stimulus_inf_6, "stimulus_id": "stim-inf-6",
+            "question_text": "Median dari data nilai tersebut adalah...",
+            "options": ["70", "72,5", "75", "77,5"],
+            "correct_answer": 1, "explanation": "Median = (data ke-15 + data ke-16)/2 = (70+75)/2 = 72,5",
+            "difficulty": "medium", "question_type": "numeracy", "cognitive_level": "menemukan_informasi", "created_by": "system"},
+        {"subject_id": "subject-informatika", "topic": "Data Analysis", "stimulus": stimulus_inf_6, "stimulus_id": "stim-inf-6",
+            "question_text": "Modus dari data nilai tersebut adalah...",
+            "options": ["65", "70", "75", "80"],
+            "correct_answer": 2, "explanation": "Nilai 75 muncul 5 kali (paling banyak).",
+            "difficulty": "easy", "question_type": "numeracy", "cognitive_level": "menemukan_informasi", "created_by": "system"},
+        {"subject_id": "subject-informatika", "topic": "Data Analysis", "stimulus": stimulus_inf_6, "stimulus_id": "stim-inf-6",
+            "question_text": "Persentase siswa yang TUNTAS (≥ KKM) adalah...",
+            "options": ["60%", "63,3%", "66,7%", "70%"],
+            "correct_answer": 2, "explanation": "Siswa tuntas (≥70) = 20. Persentase = 20/30 × 100% = 66,7%",
+            "difficulty": "medium", "question_type": "numeracy", "cognitive_level": "interpretasi", "created_by": "system"},
+    ])
+    
+    # Insert all questions
+    all_questions = []
+    for q in ipa_questions + inf_questions:
+        q["id"] = str(uuid.uuid4())
+        q["created_at"] = datetime.now(timezone.utc).isoformat()
+        all_questions.append(q)
+        await db.questions.insert_one(q)
+    
+    # Create learning materials
+    materials = [
+        LearningMaterial(id=str(uuid.uuid4()), subject_id="subject-ipa", title="Ekosistem dan Lingkungan",
+            content="Ekosistem adalah hubungan timbal balik antara makhluk hidup dengan lingkungannya. Komponen biotik (hidup) dan abiotik (tak hidup) saling berinteraksi. Mangrove, hutan, dan laut adalah contoh ekosistem penting yang harus dijaga.",
+            topic="Ekosistem", material_type="literacy", created_by="system"),
+        LearningMaterial(id=str(uuid.uuid4()), subject_id="subject-ipa", title="Sistem Pencernaan Manusia",
+            content="Sistem pencernaan mengubah makanan menjadi nutrisi. Dimulai dari mulut (enzim amilase), lambung (pepsin), usus halus (penyerapan), hingga usus besar (feses). Total waktu 18-40 jam.",
+            topic="Sistem Organ", material_type="literacy", created_by="system"),
+        LearningMaterial(id=str(uuid.uuid4()), subject_id="subject-ipa", title="Uji Zat Makanan",
+            content="Amilum diuji dengan iodin (biru kehitaman). Protein dengan biuret (ungu). Lemak dengan kertas (transparan). Glukosa dengan benedict (merah bata).",
+            topic="Zat dan Materi", material_type="literacy", created_by="system"),
+        LearningMaterial(id=str(uuid.uuid4()), subject_id="subject-informatika", title="Berpikir Komputasional",
+            content="Computational Thinking: (1) Dekomposisi - pecah masalah, (2) Pengenalan Pola - cari kesamaan, (3) Abstraksi - fokus hal penting, (4) Algoritma - langkah penyelesaian.",
+            topic="Computational Thinking", material_type="literacy", created_by="system"),
+        LearningMaterial(id=str(uuid.uuid4()), subject_id="subject-informatika", title="Algoritma dan Flowchart",
+            content="Algoritma: langkah logis menyelesaikan masalah. Flowchart: diagram alir. Simbol: oval (mulai/selesai), persegi (proses), belah ketupat (keputusan), jajar genjang (input/output).",
+            topic="Algoritma", material_type="literacy", created_by="system"),
+        LearningMaterial(id=str(uuid.uuid4()), subject_id="subject-informatika", title="Sistem Bilangan Biner",
+            content="Komputer pakai biner (0,1). Konversi: bagi 2 berulang, ambil sisa dari bawah. Contoh: 10 = 1010. 1 byte = 8 bit. 1 KB = 1024 byte.",
+            topic="Sistem Digital", material_type="numeracy", created_by="system"),
+        LearningMaterial(id=str(uuid.uuid4()), subject_id="subject-informatika", title="Keamanan Digital",
+            content="Waspada phishing: penipuan mencuri data. Ciri: pengirim tak dikenal, hadiah besar, minta data sensitif, link mencurigakan. Password kuat: kombinasi huruf, angka, simbol.",
+            topic="Digital Citizenship", material_type="literacy", created_by="system"),
+    ]
+    
+    for m in materials:
+        await db.learning_materials.insert_one(m.model_dump())
+    
+    # Create demo users
+    demo_users = [
+        {"id": "admin-1", "email": "admin@smpn1balikpapan.sch.id", "name": "Administrator",
+            "role": "admin", "subject": None, "child_id": None, "password": hash_password("admin123"),
+            "xp": 0, "level": 1, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": "teacher-ipa", "email": "guru.ipa@smpn1balikpapan.sch.id", "name": "Budi Santoso",
+            "role": "teacher", "subject": "IPA SMP", "child_id": None, "password": hash_password("guru123"),
+            "xp": 0, "level": 1, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": "teacher-inf", "email": "guru.informatika@smpn1balikpapan.sch.id", "name": "Siti Rahayu",
+            "role": "teacher", "subject": "Informatika", "child_id": None, "password": hash_password("guru123"),
+            "xp": 0, "level": 1, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": "student-1", "email": "siswa1@smpn1balikpapan.sch.id", "name": "Ahmad Fauzi",
+            "role": "student", "subject": None, "child_id": None, "password": hash_password("siswa123"),
+            "xp": 150, "level": 2, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": "student-2", "email": "siswa2@smpn1balikpapan.sch.id", "name": "Siti Aminah",
+            "role": "student", "subject": None, "child_id": None, "password": hash_password("siswa123"),
+            "xp": 280, "level": 3, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": "student-3", "email": "siswa3@smpn1balikpapan.sch.id", "name": "Budi Pratama",
+            "role": "student", "subject": None, "child_id": None, "password": hash_password("siswa123"),
+            "xp": 50, "level": 1, "created_at": datetime.now(timezone.utc).isoformat()},
+        {"id": "parent-1", "email": "orangtua1@gmail.com", "name": "Ibu Aminah",
+            "role": "parent", "subject": None, "child_id": "student-1", "password": hash_password("parent123"),
+            "xp": 0, "level": 1, "created_at": datetime.now(timezone.utc).isoformat()},
+    ]
+    
+    for user in demo_users:
+        existing = await db.users.find_one({"email": user["email"]})
+        if not existing:
+            await db.users.insert_one(user)
+    
+    return {
+        "message": "Database berhasil di-seed dengan soal ANBK",
+        "data": {
+            "subjects": len(subjects),
+            "questions": len(all_questions),
+            "materials": len(materials),
+            "users": len(demo_users)
+        }
+    }
         Question(id=str(uuid.uuid4()), subject_id="subject-ipa", topic="Ekosistem",
             question_text="Dalam rantai makanan: Padi → Tikus → Ular → Elang, yang disebut konsumen tingkat II adalah...",
             options=["Padi", "Tikus", "Ular", "Elang"],
