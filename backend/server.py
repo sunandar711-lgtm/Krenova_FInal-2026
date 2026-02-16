@@ -692,8 +692,6 @@ JIKA siswa menjawab A/B/C/D:
 JIKA tidak ada soal di riwayat:
 - Balas: "Hmm, sepertinya belum ada soal yang saya berikan. Mau saya buatkan soal latihan? 😊"
 """
-5. JANGAN memulai percakapan dari awal atau memperkenalkan diri lagi
-6. LANGSUNG tanggapi jawaban siswa berdasarkan soal di riwayat"""
         
         # Combine system message with conversation context
         full_system_message = system_message + conversation_context
