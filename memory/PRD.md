@@ -94,9 +94,10 @@ Build a responsive full-stack web application for AI-based learning system with:
 | Master Informatika | Master all INF | 300 |
 
 ### Demo Accounts
+- Admin (Sunandar): Sunandar711@guru.smk.belajar.id / 123456
+- Admin: admin@smpn1balikpapan.sch.id / admin123
 - Student: siswa1@smpn1balikpapan.sch.id / siswa123
 - Teacher: guru.ipa@smpn1balikpapan.sch.id / guru123
-- Admin: admin@smpn1balikpapan.sch.id / admin123
 - Parent: orangtua1@gmail.com / parent123
 
 ### Tech Stack
