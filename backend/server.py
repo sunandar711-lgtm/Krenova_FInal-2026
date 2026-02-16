@@ -349,6 +349,7 @@ async def login(credentials: UserLogin):
         role=user["role"],
         subject=user.get("subject"),
         child_id=user.get("child_id"),
+        kelas=user.get("kelas"),
         xp=user.get("xp", 0),
         level=calculate_level(user.get("xp", 0)),
         created_at=user["created_at"]
