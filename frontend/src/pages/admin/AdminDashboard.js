@@ -30,10 +30,16 @@ import {
   RefreshCw,
   GraduationCap,
   Shield,
-  Loader2
+  Loader2,
+  Key,
+  Edit,
+  UserPlus
 } from 'lucide-react';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL;
+
+// Daftar kelas yang tersedia
+const KELAS_OPTIONS = ['7.6', '7.7', '7.8', '7.9', '7.10', '7.11'];
 
 const AdminDashboard = () => {
   const [stats, setStats] = useState(null);
@@ -41,15 +47,21 @@ const AdminDashboard = () => {
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [userDialogOpen, setUserDialogOpen] = useState(false);
+  const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
+  const [selectedUser, setSelectedUser] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [filterRole, setFilterRole] = useState('all');
   
   const [userForm, setUserForm] = useState({
     name: '',
     email: '',
     password: '',
     role: 'student',
-    subject: ''
+    subject: '',
+    kelas: ''
   });
+  
+  const [newPassword, setNewPassword] = useState('');
 
   useEffect(() => {
     fetchData();
@@ -80,12 +92,18 @@ const AdminDashboard = () => {
       return;
     }
     
+    // Validasi kelas untuk siswa
+    if (userForm.role === 'student' && !userForm.kelas) {
+      toast.error('Pilih kelas untuk siswa');
+      return;
+    }
+    
     setSubmitting(true);
     try {
       await axios.post(`${API_URL}/api/auth/register`, userForm);
       toast.success('User berhasil ditambahkan');
       setUserDialogOpen(false);
-      setUserForm({ name: '', email: '', password: '', role: 'student', subject: '' });
+      setUserForm({ name: '', email: '', password: '', role: 'student', subject: '', kelas: '' });
       fetchData();
     } catch (error) {
       console.error('Error adding user:', error);
@@ -95,8 +113,8 @@ const AdminDashboard = () => {
     }
   };
 
-  const handleDeleteUser = async (userId) => {
-    if (!window.confirm('Yakin ingin menghapus user ini?')) return;
+  const handleDeleteUser = async (userId, userName) => {
+    if (!window.confirm(`Yakin ingin menghapus user "${userName}"?`)) return;
     
     try {
       await axios.delete(`${API_URL}/api/admin/users/${userId}`);
@@ -106,6 +124,35 @@ const AdminDashboard = () => {
       console.error('Error deleting user:', error);
       toast.error('Gagal menghapus user');
     }
+  };
+
+  const handleChangePassword = async () => {
+    if (!newPassword || newPassword.length < 6) {
+      toast.error('Password minimal 6 karakter');
+      return;
+    }
+    
+    setSubmitting(true);
+    try {
+      await axios.put(`${API_URL}/api/admin/users/${selectedUser.id}/password`, {
+        new_password: newPassword
+      });
+      toast.success(`Password ${selectedUser.name} berhasil diubah`);
+      setPasswordDialogOpen(false);
+      setNewPassword('');
+      setSelectedUser(null);
+    } catch (error) {
+      console.error('Error changing password:', error);
+      toast.error('Gagal mengubah password');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openPasswordDialog = (user) => {
+    setSelectedUser(user);
+    setNewPassword('');
+    setPasswordDialogOpen(true);
   };
 
   const formatDate = (dateStr) => {
@@ -124,6 +171,8 @@ const AdminDashboard = () => {
         return <BookOpen className="w-4 h-4" />;
       case 'admin':
         return <Shield className="w-4 h-4" />;
+      case 'parent':
+        return <Users className="w-4 h-4" />;
       default:
         return <Users className="w-4 h-4" />;
     }
@@ -137,10 +186,26 @@ const AdminDashboard = () => {
         return 'bg-indigo-100 text-indigo-700';
       case 'admin':
         return 'bg-amber-100 text-amber-700';
+      case 'parent':
+        return 'bg-purple-100 text-purple-700';
       default:
         return 'bg-slate-100 text-slate-700';
     }
   };
+
+  const getRoleLabel = (role) => {
+    switch (role) {
+      case 'student': return 'Siswa';
+      case 'teacher': return 'Guru';
+      case 'admin': return 'Admin';
+      case 'parent': return 'Orang Tua';
+      default: return role;
+    }
+  };
+
+  const filteredUsers = filterRole === 'all' 
+    ? users 
+    : users.filter(u => u.role === filterRole);
 
   if (loading && !stats) {
     return (
@@ -275,103 +340,145 @@ const AdminDashboard = () => {
           {/* Users Tab */}
           <TabsContent value="users">
             <Card className="card-base">
-              <CardHeader className="flex flex-row items-center justify-between">
+              <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <CardTitle className="text-lg">Daftar Pengguna</CardTitle>
-                  <CardDescription>Kelola semua pengguna sistem</CardDescription>
+                  <CardDescription>Kelola siswa, guru, orang tua, dan admin</CardDescription>
                 </div>
-                <Dialog open={userDialogOpen} onOpenChange={setUserDialogOpen}>
-                  <DialogTrigger asChild>
-                    <Button className="btn-primary" data-testid="add-user-button">
-                      <Plus className="w-4 h-4 mr-2" />
-                      Tambah User
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent>
-                    <DialogHeader>
-                      <DialogTitle>Tambah User Baru</DialogTitle>
-                      <DialogDescription>
-                        Tambahkan pengguna baru ke sistem
-                      </DialogDescription>
-                    </DialogHeader>
-                    <div className="space-y-4 py-4">
-                      <div className="space-y-2">
-                        <Label>Nama Lengkap</Label>
-                        <Input
-                          value={userForm.name}
-                          onChange={(e) => setUserForm({ ...userForm, name: e.target.value })}
-                          placeholder="Nama lengkap"
-                          data-testid="user-name-input"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label>Email</Label>
-                        <Input
-                          type="email"
-                          value={userForm.email}
-                          onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
-                          placeholder="email@smpn1balikpapan.sch.id"
-                          data-testid="user-email-input"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label>Password</Label>
-                        <Input
-                          type="password"
-                          value={userForm.password}
-                          onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
-                          placeholder="Minimal 6 karakter"
-                          data-testid="user-password-input"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label>Peran</Label>
-                        <Select 
-                          value={userForm.role} 
-                          onValueChange={(value) => setUserForm({ ...userForm, role: value })}
-                        >
-                          <SelectTrigger data-testid="user-role-select">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="student">Siswa</SelectItem>
-                            <SelectItem value="teacher">Guru</SelectItem>
-                            <SelectItem value="admin">Admin</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      {userForm.role === 'teacher' && (
+                <div className="flex flex-wrap gap-2">
+                  {/* Filter by Role */}
+                  <Select value={filterRole} onValueChange={setFilterRole}>
+                    <SelectTrigger className="w-[140px]" data-testid="filter-role-select">
+                      <SelectValue placeholder="Filter" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua</SelectItem>
+                      <SelectItem value="student">Siswa</SelectItem>
+                      <SelectItem value="teacher">Guru</SelectItem>
+                      <SelectItem value="parent">Orang Tua</SelectItem>
+                      <SelectItem value="admin">Admin</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  
+                  {/* Add User Dialog */}
+                  <Dialog open={userDialogOpen} onOpenChange={setUserDialogOpen}>
+                    <DialogTrigger asChild>
+                      <Button className="btn-primary" data-testid="add-user-button">
+                        <UserPlus className="w-4 h-4 mr-2" />
+                        Tambah User
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-w-md">
+                      <DialogHeader>
+                        <DialogTitle>Tambah User Baru</DialogTitle>
+                        <DialogDescription>
+                          Tambahkan siswa, guru, orang tua, atau admin baru
+                        </DialogDescription>
+                      </DialogHeader>
+                      <div className="space-y-4 py-4">
                         <div className="space-y-2">
-                          <Label>Mata Pelajaran</Label>
+                          <Label>Nama Lengkap</Label>
+                          <Input
+                            value={userForm.name}
+                            onChange={(e) => setUserForm({ ...userForm, name: e.target.value })}
+                            placeholder="Nama lengkap"
+                            data-testid="user-name-input"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Email</Label>
+                          <Input
+                            type="email"
+                            value={userForm.email}
+                            onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
+                            placeholder="email@smpn1balikpapan.sch.id"
+                            data-testid="user-email-input"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Password</Label>
+                          <Input
+                            type="password"
+                            value={userForm.password}
+                            onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
+                            placeholder="Minimal 6 karakter"
+                            data-testid="user-password-input"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Peran</Label>
                           <Select 
-                            value={userForm.subject} 
-                            onValueChange={(value) => setUserForm({ ...userForm, subject: value })}
+                            value={userForm.role} 
+                            onValueChange={(value) => setUserForm({ ...userForm, role: value })}
                           >
-                            <SelectTrigger data-testid="user-subject-select">
-                              <SelectValue placeholder="Pilih mata pelajaran" />
+                            <SelectTrigger data-testid="user-role-select">
+                              <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              {subjects.map(subject => (
-                                <SelectItem key={subject.id} value={subject.name}>
-                                  {subject.name}
-                                </SelectItem>
-                              ))}
+                              <SelectItem value="student">Siswa</SelectItem>
+                              <SelectItem value="teacher">Guru</SelectItem>
+                              <SelectItem value="parent">Orang Tua</SelectItem>
+                              <SelectItem value="admin">Admin</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
-                      )}
-                    </div>
-                    <DialogFooter>
-                      <Button variant="outline" onClick={() => setUserDialogOpen(false)}>
-                        Batal
-                      </Button>
-                      <Button onClick={handleAddUser} disabled={submitting} className="btn-primary">
-                        {submitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-                        Simpan
-                      </Button>
-                    </DialogFooter>
-                  </DialogContent>
-                </Dialog>
+                        
+                        {/* Kelas untuk Siswa */}
+                        {userForm.role === 'student' && (
+                          <div className="space-y-2">
+                            <Label>Kelas</Label>
+                            <Select 
+                              value={userForm.kelas} 
+                              onValueChange={(value) => setUserForm({ ...userForm, kelas: value })}
+                            >
+                              <SelectTrigger data-testid="user-kelas-select">
+                                <SelectValue placeholder="Pilih kelas" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {KELAS_OPTIONS.map((kelas) => (
+                                  <SelectItem key={kelas} value={kelas}>
+                                    Kelas {kelas}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        )}
+                        
+                        {/* Mata Pelajaran untuk Guru */}
+                        {userForm.role === 'teacher' && (
+                          <div className="space-y-2">
+                            <Label>Mata Pelajaran</Label>
+                            <Select 
+                              value={userForm.subject} 
+                              onValueChange={(value) => setUserForm({ ...userForm, subject: value })}
+                            >
+                              <SelectTrigger data-testid="user-subject-select">
+                                <SelectValue placeholder="Pilih mata pelajaran" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {subjects.map(subject => (
+                                  <SelectItem key={subject.id} value={subject.name}>
+                                    {subject.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        )}
+                      </div>
+                      <DialogFooter>
+                        <Button variant="outline" onClick={() => setUserDialogOpen(false)}>
+                          Batal
+                        </Button>
+                        <Button onClick={handleAddUser} disabled={submitting} className="btn-primary">
+                          {submitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                          Simpan
+                        </Button>
+                      </DialogFooter>
+                    </DialogContent>
+                  </Dialog>
+                </div>
               </CardHeader>
               <CardContent>
                 <div className="overflow-x-auto">
@@ -381,47 +488,61 @@ const AdminDashboard = () => {
                         <TableHead>Nama</TableHead>
                         <TableHead>Email</TableHead>
                         <TableHead className="text-center">Peran</TableHead>
-                        <TableHead>Mata Pelajaran</TableHead>
+                        <TableHead>Kelas/Mapel</TableHead>
                         <TableHead>Terdaftar</TableHead>
                         <TableHead className="text-center">Aksi</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {users.map((user) => (
+                      {filteredUsers.map((user) => (
                         <TableRow key={user.id}>
                           <TableCell className="font-medium">{user.name}</TableCell>
                           <TableCell className="text-slate-600">{user.email}</TableCell>
                           <TableCell className="text-center">
                             <Badge className={getRoleBadgeColor(user.role)}>
                               {getRoleIcon(user.role)}
-                              <span className="ml-1">
-                                {user.role === 'student' ? 'Siswa' :
-                                 user.role === 'teacher' ? 'Guru' : 'Admin'}
-                              </span>
+                              <span className="ml-1">{getRoleLabel(user.role)}</span>
                             </Badge>
                           </TableCell>
                           <TableCell className="text-slate-600">
-                            {user.subject || '-'}
+                            {user.kelas ? `Kelas ${user.kelas}` : user.subject || '-'}
                           </TableCell>
                           <TableCell className="text-slate-600">
                             {formatDate(user.created_at)}
                           </TableCell>
                           <TableCell className="text-center">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleDeleteUser(user.id)}
-                              className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                              disabled={user.role === 'admin'}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
+                            <div className="flex items-center justify-center gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => openPasswordDialog(user)}
+                                className="text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50"
+                                title="Ganti Password"
+                              >
+                                <Key className="w-4 h-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleDeleteUser(user.id, user.name)}
+                                className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                                title="Hapus User"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
                   </Table>
                 </div>
+                
+                {filteredUsers.length === 0 && (
+                  <div className="text-center py-8 text-slate-500">
+                    Tidak ada pengguna dengan filter ini
+                  </div>
+                )}
               </CardContent>
             </Card>
           </TabsContent>
@@ -456,6 +577,39 @@ const AdminDashboard = () => {
             </Card>
           </TabsContent>
         </Tabs>
+
+        {/* Change Password Dialog */}
+        <Dialog open={passwordDialogOpen} onOpenChange={setPasswordDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Ganti Password</DialogTitle>
+              <DialogDescription>
+                Ganti password untuk: <strong>{selectedUser?.name}</strong>
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label>Password Baru</Label>
+                <Input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Minimal 6 karakter"
+                  data-testid="new-password-input"
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setPasswordDialogOpen(false)}>
+                Batal
+              </Button>
+              <Button onClick={handleChangePassword} disabled={submitting} className="btn-primary">
+                {submitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                Simpan Password
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </Layout>
   );
