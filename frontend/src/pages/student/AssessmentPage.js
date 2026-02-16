@@ -393,7 +393,7 @@ const AssessmentPage = () => {
         
         {/* Footer */}
         <footer className="fixed bottom-0 left-0 right-0 bg-slate-800 text-white py-3 text-center text-sm">
-          <p>Design By Sunandar Ero, S.Kom</p>
+          <p>Design By Sunandar</p>
         </footer>
       </div>
     );
@@ -669,7 +669,7 @@ const AssessmentPage = () => {
         
         {/* Footer */}
         <footer className="fixed bottom-0 left-0 right-0 bg-slate-800 text-white py-3 text-center text-sm">
-          <p>Design By Sunandar Ero, S.Kom</p>
+          <p>Design By Sunandar</p>
         </footer>
       </div>
     );

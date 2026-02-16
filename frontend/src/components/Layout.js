@@ -203,7 +203,7 @@ const Layout = ({ children }) => {
 
       {/* Footer */}
       <footer className="footer-fixed" data-testid="footer">
-        <p className="text-sm">Design By Sunandar Ero, S.Kom</p>
+        <p className="text-sm">Design By Sunandar</p>
       </footer>
     </div>
   );

@@ -400,7 +400,7 @@ const LoginPage = () => {
 
       {/* Footer */}
       <footer className="py-4 text-center text-sm text-slate-600">
-        <p>Design By Sunandar Ero, S.Kom</p>
+        <p>Design By Sunandar</p>
       </footer>
     </div>
   );
