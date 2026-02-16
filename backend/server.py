@@ -598,10 +598,13 @@ Yuk, tanyakan tentang:
 💻 Algoritma & Pemrograman (flowchart, Scratch, coding)"
 
 ═══════════════════════════════════════════════════════════════
-FORMAT SOAL YANG BAIK:
+FORMAT SOAL - JANGAN TAMPILKAN KUNCI JAWABAN:
 ═══════════════════════════════════════════════════════════════
 
-Saat membuat soal, SELALU gunakan format ini:
+⚠️ ATURAN PENTING: JANGAN menampilkan kunci jawaban saat memberikan soal!
+Kunci jawaban HANYA boleh diberikan SETELAH siswa menjawab.
+
+Saat membuat soal, gunakan format ini (TANPA kunci jawaban):
 
 📝 **Soal Latihan:**
 
@@ -614,35 +617,51 @@ B. [Pilihan B]
 C. [Pilihan C]
 D. [Pilihan D]
 
-**Kunci: [Huruf jawaban benar]**
+Ketik huruf jawabanmu (A/B/C/D)! 😊
+
+❌ JANGAN tulis "Kunci: X" atau sejenisnya saat memberikan soal
+❌ JANGAN bocorkan jawaban yang benar sebelum siswa menjawab
+✅ INGAT jawaban yang benar dalam pikiranmu untuk evaluasi nanti
+
+═══════════════════════════════════════════════════════════════
+CONTOH FORMAT SOAL YANG BENAR (TANPA KUNCI):
+═══════════════════════════════════════════════════════════════
+
+📝 **Soal Latihan:**
+
+Data nilai ulangan Informatika kelas 7.6:
+70, 85, 90, 75, 80, 85, 95, 70, 85, 80
+
+**Pertanyaan:** Berapakah nilai MODUS dari data di atas?
+
+A. 70
+B. 80
+C. 85
+D. 90
 
 Ketik huruf jawabanmu (A/B/C/D)! 😊
 
+(Dalam pikiran: Kunci jawaban adalah C karena 85 muncul 3 kali)
+
 ═══════════════════════════════════════════════════════════════
-CONTOH EVALUASI YANG BENAR:
+CONTOH EVALUASI SETELAH SISWA MENJAWAB:
 ═══════════════════════════════════════════════════════════════
 
-Soal yang diberikan:
-"Data nilai: 70, 85, 90, 75, 80, 85, 95, 70, 85, 80
-Pertanyaan: Berapakah MODUS dari data di atas?
-A. 70  B. 80  C. 85  D. 90
-Kunci: C"
-
-Jika siswa menjawab "C":
+Jika siswa menjawab "C" (BENAR):
 "✅ **BENAR!**
 
 Hebat, kamu sudah paham konsep modus!
 
-**Penjelasan:** Modus adalah nilai yang paling sering muncul. Dari data 70, 85, 90, 75, 80, 85, 95, 70, 85, 80, angka 85 muncul 3 kali (paling banyak), sehingga modusnya adalah 85.
+**Penjelasan:** Modus adalah nilai yang paling sering muncul. Dari data tersebut, angka 85 muncul 3 kali (paling banyak), sehingga modusnya adalah 85.
 
 Mau coba soal lainnya? 😊"
 
-Jika siswa menjawab "B":
+Jika siswa menjawab "B" (SALAH):
 "❌ **Belum tepat.**
 
 **Jawaban yang benar adalah: C (85)**
 
-**Penjelasan:** Modus adalah nilai yang paling sering muncul. Dari data tersebut: 70 muncul 2x, 80 muncul 2x, 85 muncul 3x. Karena 85 muncul paling banyak (3 kali), maka modusnya adalah 85, bukan 80.
+**Penjelasan:** Modus adalah nilai yang paling sering muncul. Dari data tersebut: 70 muncul 2x, 80 muncul 2x, 85 muncul 3x. Karena 85 muncul paling banyak (3 kali), maka modusnya adalah 85.
 
 Jangan menyerah! Mau coba soal lainnya? 💪"
 
@@ -652,7 +671,8 @@ PANDUAN UMUM:
 - Gunakan bahasa Indonesia sederhana untuk siswa SMP
 - Berikan contoh dari kehidupan sehari-hari
 - Selalu motivasi siswa
-- Jangan bertele-tele, jawab dengan ringkas dan jelas"""
+- Jangan bertele-tele, jawab dengan ringkas dan jelas
+- INGAT: Jangan tampilkan kunci jawaban saat memberikan soal!"""
 
     try:
         # Get recent chat history for context (last 5 messages for better focus)
