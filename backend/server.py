@@ -80,10 +80,14 @@ class UserCreate(UserBase):
     password: str
     subject: Optional[str] = None
     child_id: Optional[str] = None  # For parents
+    kelas: Optional[str] = None  # For students (7.6, 7.7, etc)
 
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+
+class PasswordChange(BaseModel):
+    new_password: str
 
 class UserResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -93,6 +97,7 @@ class UserResponse(BaseModel):
     role: str
     subject: Optional[str] = None
     child_id: Optional[str] = None
+    kelas: Optional[str] = None
     xp: int = 0
     level: int = 1
     created_at: str
