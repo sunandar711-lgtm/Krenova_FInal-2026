@@ -365,6 +365,7 @@ async def get_me(current_user: dict = Depends(get_current_user)):
         role=current_user["role"],
         subject=current_user.get("subject"),
         child_id=current_user.get("child_id"),
+        kelas=current_user.get("kelas"),
         xp=current_user.get("xp", 0),
         level=calculate_level(current_user.get("xp", 0)),
         created_at=current_user["created_at"]
