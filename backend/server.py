@@ -595,13 +595,36 @@ ATURAN PENTING:
 
 7. POLA DETEKSI JAWABAN:
    - Jika pesan siswa berupa huruf tunggal (A/B/C/D) atau jawaban singkat setelah soal diberikan, anggap itu sebagai jawaban
-   - Verifikasi berdasarkan konteks percakapan sebelumnya"""
+   - Verifikasi berdasarkan konteks percakapan sebelumnya
+   - PENTING: Selalu ingat pertanyaan terakhir yang kamu ajukan dan gunakan untuk memverifikasi jawaban siswa
+   - Jangan memulai dari awal, lanjutkan dari konteks percakapan sebelumnya"""
 
     try:
+        # Get recent chat history for context (last 10 messages)
+        recent_history = await db.chat_history.find(
+            {"student_id": current_user["id"], "subject_id": message.subject_id},
+            {"_id": 0, "user_message": 1, "ai_response": 1}
+        ).sort("timestamp", -1).limit(10).to_list(10)
+        
+        # Reverse to get chronological order
+        recent_history = list(reversed(recent_history))
+        
+        # Build conversation context from history
+        conversation_context = ""
+        if recent_history:
+            conversation_context = "\n\nRIWAYAT PERCAKAPAN SEBELUMNYA (gunakan ini untuk konteks):\n"
+            for i, chat in enumerate(recent_history):
+                conversation_context += f"\nSiswa: {chat['user_message']}\nAsisten: {chat['ai_response'][:300]}...\n"
+            conversation_context += "\n--- AKHIR RIWAYAT ---\n"
+            conversation_context += "\nINSTRUKSI: Berdasarkan riwayat di atas, jika siswa menjawab pertanyaan yang sudah kamu ajukan sebelumnya, LANGSUNG verifikasi jawabannya. JANGAN memulai percakapan dari awal atau memperkenalkan diri lagi."
+        
+        # Combine system message with conversation context
+        full_system_message = system_message + conversation_context
+        
         chat = LlmChat(
             api_key=EMERGENT_LLM_KEY,
             session_id=session_id,
-            system_message=system_message
+            system_message=full_system_message
         ).with_model("gemini", "gemini-3-flash-preview")
         
         user_message = UserMessage(text=message.message)
