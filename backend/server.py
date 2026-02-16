@@ -1289,23 +1289,34 @@ async def get_teacher_students(current_user: dict = Depends(get_current_user)):
     if current_user["role"] not in ["teacher", "admin"]:
         raise HTTPException(status_code=403, detail="Akses ditolak")
     
-    students = await db.users.find(
-        {"role": "student"},
-        {"_id": 0, "password": 0}
-    ).to_list(500)
+    # Optimized query using aggregation pipeline to avoid N+1 queries
+    pipeline = [
+        {"$match": {"role": "student"}},
+        {"$lookup": {
+            "from": "pre_assessment",
+            "localField": "id",
+            "foreignField": "student_id",
+            "as": "pre_assessment"
+        }},
+        {"$lookup": {
+            "from": "assessments",
+            "let": {"student_id": "$id"},
+            "pipeline": [
+                {"$match": {
+                    "$expr": {"$eq": ["$student_id", "$$student_id"]},
+                    "status": "completed"
+                }}
+            ],
+            "as": "assessments"
+        }},
+        {"$project": {"_id": 0, "password": 0}},
+        {"$limit": 500}
+    ]
     
+    students = await db.users.aggregate(pipeline).to_list(500)
+    
+    # Calculate levels
     for student in students:
-        progress = await db.pre_assessment.find(
-            {"student_id": student["id"]},
-            {"_id": 0}
-        ).to_list(10)
-        student["pre_assessment"] = progress
-        
-        assessments = await db.assessments.find(
-            {"student_id": student["id"], "status": "completed"},
-            {"_id": 0}
-        ).to_list(10)
-        student["assessments"] = assessments
         student["level"] = calculate_level(student.get("xp", 0))
     
     return students
@@ -1315,19 +1326,25 @@ async def get_readiness_status(subject_id: str, current_user: dict = Depends(get
     if current_user["role"] not in ["teacher", "admin"]:
         raise HTTPException(status_code=403, detail="Akses ditolak")
     
-    progress_list = await db.pre_assessment.find(
-        {"subject_id": subject_id},
-        {"_id": 0}
-    ).to_list(500)
+    # Optimized query using aggregation pipeline to avoid N+1 queries
+    pipeline = [
+        {"$match": {"subject_id": subject_id}},
+        {"$lookup": {
+            "from": "users",
+            "localField": "student_id",
+            "foreignField": "id",
+            "as": "student_info"
+        }},
+        {"$unwind": {"path": "$student_info", "preserveNullAndEmptyArrays": True}},
+        {"$addFields": {
+            "student_name": "$student_info.name",
+            "student_email": "$student_info.email"
+        }},
+        {"$project": {"_id": 0, "student_info": 0}},
+        {"$limit": 500}
+    ]
     
-    for progress in progress_list:
-        student = await db.users.find_one(
-            {"id": progress["student_id"]},
-            {"_id": 0, "name": 1, "email": 1}
-        )
-        if student:
-            progress["student_name"] = student["name"]
-            progress["student_email"] = student["email"]
+    progress_list = await db.pre_assessment.aggregate(pipeline).to_list(500)
     
     return progress_list
 
