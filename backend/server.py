@@ -655,11 +655,11 @@ PANDUAN UMUM:
 - Jangan bertele-tele, jawab dengan ringkas dan jelas"""
 
     try:
-        # Get recent chat history for context (last 10 messages)
+        # Get recent chat history for context (last 5 messages for better focus)
         recent_history = await db.chat_history.find(
             {"student_id": current_user["id"], "subject_id": message.subject_id},
             {"_id": 0, "user_message": 1, "ai_response": 1}
-        ).sort("timestamp", -1).limit(10).to_list(10)
+        ).sort("timestamp", -1).limit(5).to_list(5)
         
         # Reverse to get chronological order
         recent_history = list(reversed(recent_history))
@@ -667,17 +667,31 @@ PANDUAN UMUM:
         # Build conversation context from history
         conversation_context = ""
         if recent_history:
-            conversation_context = "\n\nRIWAYAT PERCAKAPAN SEBELUMNYA (WAJIB gunakan untuk konteks verifikasi jawaban):\n"
+            conversation_context = """
+
+═══════════════════════════════════════════════════════════════
+RIWAYAT PERCAKAPAN (WAJIB DIBACA UNTUK EVALUASI JAWABAN):
+═══════════════════════════════════════════════════════════════
+"""
             for i, chat in enumerate(recent_history):
-                # Include more of AI response to capture the question and correct answer
-                conversation_context += f"\nSiswa: {chat['user_message']}\nAsisten: {chat['ai_response'][:500]}...\n"
-            conversation_context += "\n--- AKHIR RIWAYAT ---\n"
+                # Include full AI response to capture the question and correct answer
+                conversation_context += f"\n[Pesan {i+1}]\nSiswa: {chat['user_message']}\nAsisten: {chat['ai_response']}\n"
+            
             conversation_context += """
-INSTRUKSI PENTING:
-1. Jika siswa menjawab dengan huruf (A/B/C/D), PERIKSA soal terakhir yang kamu berikan di riwayat
-2. Cocokkan jawaban siswa dengan jawaban yang BENAR dari soal tersebut
-3. Jika BENAR: Berikan pujian antusias (🎉 LUAR BIASA!)
-4. Jika SALAH: Berikan motivasi (💪 Belum tepat, tapi jangan menyerah!) dan jelaskan jawaban yang benar
+═══════════════════════════════════════════════════════════════
+INSTRUKSI EVALUASI JAWABAN:
+═══════════════════════════════════════════════════════════════
+
+JIKA siswa menjawab A/B/C/D:
+1. CARI soal terakhir yang kamu berikan di riwayat di atas
+2. IDENTIFIKASI kunci jawaban dari soal tersebut
+3. COCOKKAN jawaban siswa dengan kunci jawaban
+4. EVALUASI berdasarkan DATA pada soal tersebut SAJA
+5. JANGAN gunakan data atau contoh dari luar soal
+
+JIKA tidak ada soal di riwayat:
+- Balas: "Hmm, sepertinya belum ada soal yang saya berikan. Mau saya buatkan soal latihan? 😊"
+"""
 5. JANGAN memulai percakapan dari awal atau memperkenalkan diri lagi
 6. LANGSUNG tanggapi jawaban siswa berdasarkan soal di riwayat"""
         
