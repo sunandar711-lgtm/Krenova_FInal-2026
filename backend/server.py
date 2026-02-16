@@ -371,6 +371,21 @@ async def get_me(current_user: dict = Depends(get_current_user)):
         created_at=current_user["created_at"]
     )
 
+@api_router.post("/auth/change-password")
+async def change_password(password_data: PasswordChange, current_user: dict = Depends(get_current_user)):
+    """Change user password"""
+    hashed_password = hash_password(password_data.new_password)
+    
+    result = await db.users.update_one(
+        {"id": current_user["id"]},
+        {"$set": {"password": hashed_password}}
+    )
+    
+    if result.modified_count == 0:
+        raise HTTPException(status_code=400, detail="Gagal mengubah password")
+    
+    return {"message": "Password berhasil diubah"}
+
 # ===================== USER MANAGEMENT (ADMIN) =====================
 
 @api_router.get("/admin/users", response_model=List[UserResponse])
