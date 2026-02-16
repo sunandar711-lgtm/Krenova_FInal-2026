@@ -415,6 +415,28 @@ async def delete_user(user_id: str, current_user: dict = Depends(get_current_use
         raise HTTPException(status_code=404, detail="User tidak ditemukan")
     return {"message": "User berhasil dihapus"}
 
+@api_router.put("/admin/users/{user_id}/password")
+async def admin_change_user_password(user_id: str, password_data: PasswordChange, current_user: dict = Depends(get_current_user)):
+    """Admin can change any user's password"""
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Akses ditolak")
+    
+    # Check if user exists
+    user = await db.users.find_one({"id": user_id})
+    if not user:
+        raise HTTPException(status_code=404, detail="User tidak ditemukan")
+    
+    hashed_password = hash_password(password_data.new_password)
+    result = await db.users.update_one(
+        {"id": user_id},
+        {"$set": {"password": hashed_password}}
+    )
+    
+    if result.modified_count == 0:
+        raise HTTPException(status_code=400, detail="Gagal mengubah password")
+    
+    return {"message": f"Password user {user['name']} berhasil diubah"}
+
 # ===================== SUBJECT ROUTES =====================
 
 @api_router.get("/subjects", response_model=List[SubjectModel])
