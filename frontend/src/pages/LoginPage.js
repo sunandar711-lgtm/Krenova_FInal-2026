@@ -8,13 +8,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { toast } from 'sonner';
-import { GraduationCap, BookOpen, Shield, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { GraduationCap, BookOpen, Shield, Eye, EyeOff, Loader2, ClipboardList, Users } from 'lucide-react';
 import axios from 'axios';
 
 const SCHOOL_LOGO = "https://customer-assets.emergentagent.com/job_litnum-ai/artifacts/sggt7hp6_Logo%20SMP%201.jfif";
-const HERO_IMAGE = "https://images.unsplash.com/photo-1719159381916-062fa9f435a6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Njl8MHwxfHNlYXJjaHwxfHxqdW5pb3IlMjBoaWdoJTIwc3R1ZGVudHMlMjBsZWFybmluZyUyMGNsYXNzcm9vbXxlbnwwfHx8fDE3NzExMjk5NDl8MA&ixlib=rb-4.1.0&q=85";
 
 const API_URL = process.env.REACT_APP_BACKEND_URL;
+
+// Daftar kelas yang tersedia
+const KELAS_OPTIONS = ['7.6', '7.7', '7.8', '7.9', '7.10', '7.11'];
 
 const LoginPage = () => {
   const navigate = useNavigate();
@@ -35,6 +37,7 @@ const LoginPage = () => {
   const [regPassword, setRegPassword] = useState('');
   const [regRole, setRegRole] = useState('student');
   const [regSubject, setRegSubject] = useState('');
+  const [regKelas, setRegKelas] = useState('');
 
   useEffect(() => {
     if (user) {
@@ -96,12 +99,20 @@ const LoginPage = () => {
     e.preventDefault();
     setLoading(true);
     
+    // Validasi kelas untuk siswa
+    if (regRole === 'student' && !regKelas) {
+      toast.error('Pilih kelas terlebih dahulu');
+      setLoading(false);
+      return;
+    }
+    
     const userData = {
       name: regName,
       email: regEmail,
       password: regPassword,
       role: regRole,
-      subject: regRole === 'teacher' ? regSubject : null
+      subject: regRole === 'teacher' ? regSubject : null,
+      kelas: regRole === 'student' ? regKelas : null
     };
     
     const result = await register(userData);
@@ -114,12 +125,6 @@ const LoginPage = () => {
     }
     
     setLoading(false);
-  };
-
-  const roleIcons = {
-    student: <GraduationCap className="w-5 h-5" />,
-    teacher: <BookOpen className="w-5 h-5" />,
-    admin: <Shield className="w-5 h-5" />
   };
 
   if (authLoading) {
@@ -186,25 +191,23 @@ const LoginPage = () => {
               </div>
             </div>
 
-            {/* Demo Accounts */}
-            <div className="bg-white/80 backdrop-blur rounded-xl p-4 border border-slate-200">
-              <p className="text-sm font-medium text-slate-700 mb-3">Akun Demo:</p>
-              <div className="space-y-2 text-sm">
-                <div className="flex flex-wrap gap-2">
-                  <span className="px-2 py-1 bg-emerald-100 text-emerald-700 rounded">Siswa:</span>
-                  <span className="text-slate-600">siswa1@smpn1balikpapan.sch.id / siswa123</span>
+            {/* Rubrik Penilaian - Coming Soon */}
+            <div className="bg-gradient-to-br from-indigo-50 to-purple-50 rounded-xl p-5 border border-indigo-200">
+              <div className="flex items-start gap-4">
+                <div className="w-12 h-12 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0">
+                  <ClipboardList className="w-6 h-6 text-indigo-600" />
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <span className="px-2 py-1 bg-indigo-100 text-indigo-700 rounded">Guru:</span>
-                  <span className="text-slate-600">guru.ipa@smpn1balikpapan.sch.id / guru123</span>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <span className="px-2 py-1 bg-amber-100 text-amber-700 rounded">Admin:</span>
-                  <span className="text-slate-600">admin@smpn1balikpapan.sch.id / admin123</span>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <span className="px-2 py-1 bg-purple-100 text-purple-700 rounded">Orang Tua:</span>
-                  <span className="text-slate-600">orangtua1@gmail.com / parent123</span>
+                <div>
+                  <h3 className="font-semibold text-indigo-900 text-lg mb-1">
+                    Rubrik Penilaian Siswa
+                  </h3>
+                  <p className="text-indigo-700 text-sm mb-3">
+                    Penilaian Berdasarkan Pembelajaran
+                  </p>
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-amber-100 text-amber-800 rounded-full text-xs font-medium">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    Masih Dalam Proses Pengembangan
+                  </div>
                 </div>
               </div>
             </div>
@@ -335,13 +338,32 @@ const LoginPage = () => {
                             </SelectItem>
                             <SelectItem value="parent">
                               <div className="flex items-center gap-2">
-                                <Shield className="w-4 h-4" />
+                                <Users className="w-4 h-4" />
                                 Orang Tua
                               </div>
                             </SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
+                      
+                      {/* Kelas dropdown untuk Siswa */}
+                      {regRole === 'student' && (
+                        <div className="space-y-2">
+                          <Label>Kelas</Label>
+                          <Select value={regKelas} onValueChange={setRegKelas}>
+                            <SelectTrigger data-testid="register-kelas-select">
+                              <SelectValue placeholder="Pilih kelas" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {KELAS_OPTIONS.map((kelas) => (
+                                <SelectItem key={kelas} value={kelas}>
+                                  Kelas {kelas}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
                       
                       {regRole === 'teacher' && (
                         <div className="space-y-2">
