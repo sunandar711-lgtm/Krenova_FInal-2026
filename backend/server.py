@@ -385,6 +385,7 @@ async def get_all_users(current_user: dict = Depends(get_current_user)):
         role=u["role"],
         subject=u.get("subject"),
         child_id=u.get("child_id"),
+        kelas=u.get("kelas"),
         xp=u.get("xp", 0),
         level=calculate_level(u.get("xp", 0)),
         created_at=u["created_at"]
