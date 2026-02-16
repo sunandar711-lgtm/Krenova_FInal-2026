@@ -1249,6 +1249,7 @@ async def get_child_progress(current_user: dict = Depends(get_current_user)):
             "id": child["id"],
             "name": child["name"],
             "email": child["email"],
+            "kelas": child.get("kelas"),
             "xp": child.get("xp", 0),
             "level": calculate_level(child.get("xp", 0))
         },
