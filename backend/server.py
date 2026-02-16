@@ -312,6 +312,7 @@ async def register(user_data: UserCreate):
         "role": user_data.role,
         "subject": user_data.subject,
         "child_id": user_data.child_id,
+        "kelas": user_data.kelas,
         "password": hash_password(user_data.password),
         "xp": 0,
         "level": 1,
