@@ -597,7 +597,13 @@ ATURAN PENTING:
    - Jika pesan siswa berupa huruf tunggal (A/B/C/D) atau jawaban singkat setelah soal diberikan, anggap itu sebagai jawaban
    - Verifikasi berdasarkan konteks percakapan sebelumnya
    - PENTING: Selalu ingat pertanyaan terakhir yang kamu ajukan dan gunakan untuk memverifikasi jawaban siswa
-   - Jangan memulai dari awal, lanjutkan dari konteks percakapan sebelumnya"""
+   - Jangan memulai dari awal, lanjutkan dari konteks percakapan sebelumnya
+
+8. VERIFIKASI JAWABAN YANG AKURAT:
+   - Saat memberikan soal pilihan ganda, INGAT dengan tepat jawaban yang benar
+   - Saat siswa menjawab (misal: "B" atau "C"), cocokkan dengan jawaban yang benar dari soal yang KAMU berikan
+   - JANGAN mengubah jawaban benar setelah siswa menjawab
+   - Jika siswa menjawab SALAH, jelaskan jawaban yang BENAR sesuai soal yang kamu berikan"""
 
     try:
         # Get recent chat history for context (last 10 messages)
@@ -612,11 +618,19 @@ ATURAN PENTING:
         # Build conversation context from history
         conversation_context = ""
         if recent_history:
-            conversation_context = "\n\nRIWAYAT PERCAKAPAN SEBELUMNYA (gunakan ini untuk konteks):\n"
+            conversation_context = "\n\nRIWAYAT PERCAKAPAN SEBELUMNYA (WAJIB gunakan untuk konteks verifikasi jawaban):\n"
             for i, chat in enumerate(recent_history):
-                conversation_context += f"\nSiswa: {chat['user_message']}\nAsisten: {chat['ai_response'][:300]}...\n"
+                # Include more of AI response to capture the question and correct answer
+                conversation_context += f"\nSiswa: {chat['user_message']}\nAsisten: {chat['ai_response'][:500]}...\n"
             conversation_context += "\n--- AKHIR RIWAYAT ---\n"
-            conversation_context += "\nINSTRUKSI: Berdasarkan riwayat di atas, jika siswa menjawab pertanyaan yang sudah kamu ajukan sebelumnya, LANGSUNG verifikasi jawabannya. JANGAN memulai percakapan dari awal atau memperkenalkan diri lagi."
+            conversation_context += """
+INSTRUKSI PENTING:
+1. Jika siswa menjawab dengan huruf (A/B/C/D), PERIKSA soal terakhir yang kamu berikan di riwayat
+2. Cocokkan jawaban siswa dengan jawaban yang BENAR dari soal tersebut
+3. Jika BENAR: Berikan pujian antusias (🎉 LUAR BIASA!)
+4. Jika SALAH: Berikan motivasi (💪 Belum tepat, tapi jangan menyerah!) dan jelaskan jawaban yang benar
+5. JANGAN memulai percakapan dari awal atau memperkenalkan diri lagi
+6. LANGSUNG tanggapi jawaban siswa berdasarkan soal di riwayat"""
         
         # Combine system message with conversation context
         full_system_message = system_message + conversation_context
